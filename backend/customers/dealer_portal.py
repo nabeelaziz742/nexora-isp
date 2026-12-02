@@ -10,7 +10,7 @@ from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
-from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.exceptions import ObjectDoesNotExist, ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Q, Sum
 from django.utils import timezone
@@ -300,12 +300,24 @@ def _dealer_services(request):
             "customer__assigned_dealer_employee__membership__user",
             "internet_package",
             "billing_profile",
+            "network_assignment",
         )
     )
     employee = getattr(request, "dealer_employee", None)
     if employee is not None and not employee.can_view_all_customers:
         qs = qs.filter(customer__assigned_dealer_employee=employee)
     return qs
+
+
+def _service_user_id(service: ServiceAccount) -> str:
+    """Return the router account username if assigned, otherwise the service number."""
+    try:
+        assignment = service.network_assignment
+    except ObjectDoesNotExist:
+        assignment = None
+    if assignment and assignment.username:
+        return assignment.username
+    return service.service_number
 
 
 def _get_dealer_service(request, service_id) -> ServiceAccount:
@@ -330,6 +342,7 @@ def _service_row(service: ServiceAccount, today: date) -> dict:
         "service_id": str(service.id),
         "customer_id": str(customer.id),
         "service_number": service.service_number,
+        "user_id": _service_user_id(service),
         "customer_number": customer.customer_number,
         "customer_name": customer.full_name,
         "first_name": customer.first_name,
@@ -469,6 +482,7 @@ class DealerCustomerListView(DealerPortalView):
                 | Q(customer__phone__icontains=search)
                 | Q(customer__customer_number__icontains=search)
                 | Q(service_number__icontains=search)
+                | Q(network_assignment__username__icontains=search)
             )
         rows = [_service_row(svc, today) for svc in services[:500]]
         show = request.query_params.get("show", "").strip().lower()

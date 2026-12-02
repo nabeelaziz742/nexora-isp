@@ -5,6 +5,7 @@ import {
   Ban,
   BookOpen,
   Download,
+  Eye,
   Loader2,
   Pencil,
   RefreshCw,
@@ -114,8 +115,12 @@ export default function DealerCustomersList({
   const [assignEmployeeId, setAssignEmployeeId] = useState<string>("");
   const [assigning, setAssigning] = useState(false);
 
+  // Detail modal (read-only)
+  const [detailRow, setDetailRow] = useState<DealerCustomerRow | null>(null);
+
   // Edit contact
   const [editRow, setEditRow] = useState<DealerCustomerRow | null>(null);
+  const [editUserId, setEditUserId] = useState("");
   const [editForm, setEditForm] = useState<DealerCustomerEditPayload>({
     first_name: "",
     last_name: "",
@@ -244,6 +249,7 @@ export default function DealerCustomersList({
 
   async function openEdit(row: DealerCustomerRow) {
     setEditRow(row);
+    setEditUserId(row.user_id);
     setEditForm({
       first_name: row.first_name,
       last_name: row.last_name,
@@ -255,6 +261,7 @@ export default function DealerCustomersList({
     });
     try {
       const opts = await dealerPortalService.getCustomerEditOptions(row.customer_id);
+      setEditUserId(opts.customer.user_id || row.user_id);
       setEditForm({
         first_name: opts.customer.first_name,
         last_name: opts.customer.last_name ?? "",
@@ -343,7 +350,7 @@ export default function DealerCustomersList({
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search name, phone or ID"
+            placeholder="Search by Customer Name, User ID, phone or ID"
             className="h-11 w-full rounded-lg border border-[#263142] bg-[#0D1117] pl-9 pr-3 text-sm text-slate-200 placeholder-slate-500 focus:border-blue-500 focus:outline-none"
           />
         </div>
@@ -433,95 +440,250 @@ export default function DealerCustomersList({
       ) : rows.length === 0 ? (
         <div className="rounded-xl border border-[#1C2431] bg-[#0D1117] p-8 text-center text-sm text-slate-500">No customers here.</div>
       ) : (
-        <ul className="space-y-2">
-          {rows.map((row) => {
-            const st = statusLabel(row);
-            const exp = expiryText(row);
-            const due = Number(row.outstanding);
-            const isSelected = selectedIds.includes(row.customer_id);
-            const canSuspend = ["ACTIVE", "GRACE_PERIOD", "SUSPENSION_PENDING"].includes(row.status);
-            return (
-              <li key={row.service_id} className="rounded-xl border border-[#1C2431] bg-[#0D1117] p-3.5">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex min-w-0 items-start gap-2.5">
-                    {canAssign && (
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={() => toggleSelect(row.customer_id)}
-                        aria-label={`Select ${row.customer_name}`}
-                        className="mt-1 size-4 shrink-0 accent-blue-500"
-                      />
-                    )}
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-white">{row.customer_name}</p>
-                      <p className="text-xs text-slate-500">
-                        <a href={`tel:${row.phone}`} className="text-blue-400">{row.phone}</a> · {row.service_number}
-                      </p>
-                      <p className="mt-1 text-xs text-slate-400">
-                        {row.package_name} · {row.billing_mode === "PREPAID" ? "Prepaid" : "Monthly"}
-                        {row.area ? ` · ${row.area}` : ""}
-                        {row.assigned_employee_name ? ` · Assigned: ${row.assigned_employee_name}` : ""}
+        <>
+          <div className="hidden overflow-x-auto rounded-xl border border-[#1C2431] bg-[#0D1117] md:block">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-[#1C2431] bg-[#070A0F] text-[11px] uppercase tracking-wider text-slate-500">
+                <tr>
+                  {canAssign && <th className="w-8 px-3 py-3" />}
+                  <th className="px-3 py-3">Customer Name</th>
+                  <th className="px-3 py-3">User ID</th>
+                  <th className="px-3 py-3">Phone</th>
+                  <th className="px-3 py-3">Package</th>
+                  <th className="px-3 py-3">Status</th>
+                  <th className="px-3 py-3 text-right">Balance</th>
+                  <th className="px-3 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#1C2431]">
+                {rows.map((row) => {
+                  const st = statusLabel(row);
+                  const exp = expiryText(row);
+                  const due = Number(row.outstanding);
+                  const isSelected = selectedIds.includes(row.customer_id);
+                  const canSuspend = ["ACTIVE", "GRACE_PERIOD", "SUSPENSION_PENDING"].includes(row.status);
+                  return (
+                    <tr key={row.service_id} className="hover:bg-[#111927]/50">
+                      {canAssign && (
+                        <td className="px-3 py-3">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => toggleSelect(row.customer_id)}
+                            aria-label={`Select ${row.customer_name}`}
+                            className="size-4 accent-blue-500"
+                          />
+                        </td>
+                      )}
+                      <td className="px-3 py-3">
+                        <button
+                          type="button"
+                          onClick={() => setDetailRow(row)}
+                          className="text-left font-semibold text-white hover:text-blue-400"
+                        >
+                          {row.customer_name}
+                        </button>
+                        <div className="text-[11px] text-slate-500">
+                          {row.customer_number}
+                          {row.area ? ` · ${row.area}` : ""}
+                          {row.assigned_employee_name ? ` · ${row.assigned_employee_name}` : ""}
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-3 font-mono text-xs text-slate-200">
+                        {row.user_id}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-3">
+                        <a href={`tel:${row.phone}`} className="text-blue-400 hover:underline">
+                          {row.phone}
+                        </a>
+                      </td>
+                      <td className="px-3 py-3 text-slate-300">
+                        <div>{row.package_name}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {row.billing_mode === "PREPAID" ? "Prepaid" : "Monthly"}
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-3">
+                        <div className={`font-semibold ${st.cls}`}>{st.text}</div>
+                        {exp && <div className={`text-[11px] ${exp.cls}`}>{exp.text}</div>}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-3 text-right">
+                        <span className={`font-bold ${due > 0 ? "text-amber-400" : "text-emerald-400"}`}>
+                          {due > 0 ? `${pkr(due)} due` : "Paid up"}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3 text-right">
+                        <div className="flex flex-wrap justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setDetailRow(row)}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#263142] px-2 text-xs text-slate-300 hover:bg-[#121821]"
+                          >
+                            <Eye className="h-3.5 w-3.5" /> Detail
+                          </button>
+                          {me.rights.can_collect_payments && (
+                            <button
+                              type="button"
+                              onClick={() => open("collect", row)}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                            >
+                              <Wallet className="h-3.5 w-3.5" /> Collect
+                            </button>
+                          )}
+                          {row.billing_mode === "PREPAID" && me.rights.can_recharge && (
+                            <button
+                              type="button"
+                              onClick={() => open("recharge", row)}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg bg-blue-600 px-2.5 text-xs font-semibold text-white hover:bg-blue-500"
+                            >
+                              <Zap className="h-3.5 w-3.5" /> Recharge
+                            </button>
+                          )}
+                          {canLedger && (
+                            <button
+                              type="button"
+                              onClick={() => void openLedger(row)}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#263142] px-2 text-xs text-slate-200 hover:bg-[#121821]"
+                            >
+                              <BookOpen className="h-3.5 w-3.5" /> Ledger
+                            </button>
+                          )}
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => void openEdit(row)}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#263142] px-2 text-xs text-slate-200 hover:bg-[#121821]"
+                            >
+                              <Pencil className="h-3.5 w-3.5" /> Edit
+                            </button>
+                          )}
+                          {canDeactivate && canSuspend && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeactivateRow(row);
+                                setDeactivateReason("");
+                              }}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-red-500/40 px-2 text-xs text-red-400 hover:bg-red-500/10"
+                            >
+                              <Ban className="h-3.5 w-3.5" /> Deactivate
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <ul className="space-y-2 md:hidden">
+            {rows.map((row) => {
+              const st = statusLabel(row);
+              const exp = expiryText(row);
+              const due = Number(row.outstanding);
+              const isSelected = selectedIds.includes(row.customer_id);
+              const canSuspend = ["ACTIVE", "GRACE_PERIOD", "SUSPENSION_PENDING"].includes(row.status);
+              return (
+                <li key={row.service_id} className="rounded-xl border border-[#1C2431] bg-[#0D1117] p-3.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-start gap-2.5">
+                      {canAssign && (
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelect(row.customer_id)}
+                          aria-label={`Select ${row.customer_name}`}
+                          className="mt-1 size-4 shrink-0 accent-blue-500"
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => setDetailRow(row)}
+                          className="block max-w-full truncate text-left font-semibold text-white hover:text-blue-400"
+                        >
+                          {row.customer_name}
+                        </button>
+                        <p className="truncate font-mono text-xs text-slate-400">
+                          User ID: {row.user_id}
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          <a href={`tel:${row.phone}`} className="text-blue-400">{row.phone}</a> · {row.customer_number}
+                        </p>
+                        <p className="mt-1 text-xs text-slate-400">
+                          {row.package_name} · {row.billing_mode === "PREPAID" ? "Prepaid" : "Monthly"}
+                          {row.area ? ` · ${row.area}` : ""}
+                          {row.assigned_employee_name ? ` · Assigned: ${row.assigned_employee_name}` : ""}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className={`text-xs font-semibold ${st.cls}`}>{st.text}</p>
+                      {exp && <p className={`text-xs ${exp.cls}`}>{exp.text}</p>}
+                      <p className={`mt-1 text-sm font-bold ${due > 0 ? "text-amber-400" : "text-emerald-400"}`}>
+                        {due > 0 ? `${pkr(due)} due` : "Paid up"}
                       </p>
                     </div>
                   </div>
-                  <div className="shrink-0 text-right">
-                    <p className={`text-xs font-semibold ${st.cls}`}>{st.text}</p>
-                    {exp && <p className={`text-xs ${exp.cls}`}>{exp.text}</p>}
-                    <p className={`mt-1 text-sm font-bold ${due > 0 ? "text-amber-400" : "text-emerald-400"}`}>
-                      {due > 0 ? `${pkr(due)} due` : "Paid up"}
-                    </p>
+                  <div className="mt-3 flex flex-wrap gap-2 empty:hidden">
+                    <button
+                      type="button"
+                      onClick={() => setDetailRow(row)}
+                      className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#263142] px-3 text-xs font-medium text-slate-200 hover:bg-[#121821]"
+                    >
+                      <Eye className="h-3.5 w-3.5" /> Detail
+                    </button>
+                    {me.rights.can_collect_payments && (
+                      <button
+                        onClick={() => open("collect", row)}
+                        className="flex h-10 min-w-[110px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-500"
+                      >
+                        <Wallet className="h-4 w-4" /> Collect
+                      </button>
+                    )}
+                    {row.billing_mode === "PREPAID" && me.rights.can_recharge && (
+                      <button
+                        onClick={() => open("recharge", row)}
+                        className="flex h-10 min-w-[110px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 text-sm font-semibold text-white hover:bg-blue-500"
+                      >
+                        <Zap className="h-4 w-4" /> Recharge
+                      </button>
+                    )}
+                    {canLedger && (
+                      <button
+                        onClick={() => void openLedger(row)}
+                        className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#263142] px-3 text-xs font-medium text-slate-200 hover:bg-[#121821]"
+                      >
+                        <BookOpen className="h-3.5 w-3.5" /> Ledger
+                      </button>
+                    )}
+                    {canEdit && (
+                      <button
+                        onClick={() => void openEdit(row)}
+                        className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#263142] px-3 text-xs font-medium text-slate-200 hover:bg-[#121821]"
+                      >
+                        <Pencil className="h-3.5 w-3.5" /> Edit
+                      </button>
+                    )}
+                    {canDeactivate && canSuspend && (
+                      <button
+                        onClick={() => {
+                          setDeactivateRow(row);
+                          setDeactivateReason("");
+                        }}
+                        className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-red-500/40 px-3 text-xs font-medium text-red-400 hover:bg-red-500/10"
+                      >
+                        <Ban className="h-3.5 w-3.5" /> Deactivate
+                      </button>
+                    )}
                   </div>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-2 empty:hidden">
-                  {me.rights.can_collect_payments && (
-                    <button
-                      onClick={() => open("collect", row)}
-                      className="flex h-10 min-w-[110px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-500"
-                    >
-                      <Wallet className="h-4 w-4" /> Collect
-                    </button>
-                  )}
-                  {row.billing_mode === "PREPAID" && me.rights.can_recharge && (
-                    <button
-                      onClick={() => open("recharge", row)}
-                      className="flex h-10 min-w-[110px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 text-sm font-semibold text-white hover:bg-blue-500"
-                    >
-                      <Zap className="h-4 w-4" /> Recharge
-                    </button>
-                  )}
-                  {canLedger && (
-                    <button
-                      onClick={() => void openLedger(row)}
-                      className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#263142] px-3 text-xs font-medium text-slate-200 hover:bg-[#121821]"
-                    >
-                      <BookOpen className="h-3.5 w-3.5" /> Ledger
-                    </button>
-                  )}
-                  {canEdit && (
-                    <button
-                      onClick={() => void openEdit(row)}
-                      className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#263142] px-3 text-xs font-medium text-slate-200 hover:bg-[#121821]"
-                    >
-                      <Pencil className="h-3.5 w-3.5" /> Edit
-                    </button>
-                  )}
-                  {canDeactivate && canSuspend && (
-                    <button
-                      onClick={() => {
-                        setDeactivateRow(row);
-                        setDeactivateReason("");
-                      }}
-                      className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-red-500/40 px-3 text-xs font-medium text-red-400 hover:bg-red-500/10"
-                    >
-                      <Ban className="h-3.5 w-3.5" /> Deactivate
-                    </button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
 
       {action && (
@@ -531,7 +693,7 @@ export default function DealerCustomersList({
               {action.kind === "collect" ? "Collect payment" : "Recharge connection"}
             </h2>
             <p className="mt-1 text-sm text-slate-400">
-              {action.row.customer_name} · {action.row.service_number}
+              {action.row.customer_name} · User ID: <span className="font-mono text-slate-200">{action.row.user_id}</span>
               {Number(action.row.outstanding) > 0 && ` · ${pkr(action.row.outstanding)} due`}
             </p>
 
@@ -609,7 +771,9 @@ export default function DealerCustomersList({
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <p className="mt-0.5 text-xs text-slate-500">{editRow.customer_number} · Package and billing cannot be changed here.</p>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {editRow.customer_name} · User ID: <span className="font-mono text-slate-300">{editUserId || editRow.user_id}</span> · Package, User ID, and billing cannot be changed here.
+            </p>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <label className="text-xs text-slate-400">
                 First name *
@@ -703,9 +867,12 @@ export default function DealerCustomersList({
           <div onClick={(e) => e.stopPropagation()} className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl border border-[#263142] bg-[#0D1117] p-5 sm:rounded-2xl">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="text-base font-bold text-white">Ledger · {ledgerRow.customer_name}</h2>
+                <h2 className="text-base font-bold text-white">
+                  Ledger · {ledgerData?.customer.customer_name || ledgerRow.customer_name}
+                </h2>
                 <p className="text-xs text-slate-500">
-                  {ledgerRow.customer_number}
+                  User ID: <span className="font-mono text-slate-300">{ledgerData?.customer.user_id || ledgerRow.user_id}</span>
+                  {" · "}{ledgerRow.customer_number}
                   {ledgerData && ` · Current balance: ${pkr(ledgerData.current_balance)}`}
                 </p>
               </div>
@@ -749,6 +916,64 @@ export default function DealerCustomersList({
                 </table>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {detailRow && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center" onClick={() => setDetailRow(null)}>
+          <div onClick={(e) => e.stopPropagation()} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-[#263142] bg-[#0D1117] p-5 sm:rounded-2xl">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-white">Customer Details</h2>
+                <p className="text-xs text-slate-500">{detailRow.customer_number} · {detailRow.service_number}</p>
+              </div>
+              <button type="button" onClick={() => setDetailRow(null)} className="text-slate-400 hover:text-white" aria-label="Close">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <dl className="mt-4 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+              <div className="rounded-lg border border-[#1C2431] bg-[#070A0F] p-3">
+                <dt className="text-slate-500">Customer Name</dt>
+                <dd className="mt-1 text-sm font-semibold text-white">{detailRow.customer_name}</dd>
+              </div>
+              <div className="rounded-lg border border-[#1C2431] bg-[#070A0F] p-3">
+                <dt className="text-slate-500">User ID (read-only)</dt>
+                <dd className="mt-1 font-mono text-sm font-semibold text-blue-300">{detailRow.user_id}</dd>
+              </div>
+              <div className="rounded-lg border border-[#1C2431] bg-[#070A0F] p-3">
+                <dt className="text-slate-500">Phone</dt>
+                <dd className="mt-1 text-slate-200">{detailRow.phone}{detailRow.alternate_phone ? ` · ${detailRow.alternate_phone}` : ""}</dd>
+              </div>
+              <div className="rounded-lg border border-[#1C2431] bg-[#070A0F] p-3">
+                <dt className="text-slate-500">Package & Mode</dt>
+                <dd className="mt-1 text-slate-200">{detailRow.package_name} ({detailRow.billing_mode === "PREPAID" ? "Prepaid" : "Monthly"})</dd>
+              </div>
+              <div className="rounded-lg border border-[#1C2431] bg-[#070A0F] p-3">
+                <dt className="text-slate-500">Status</dt>
+                <dd className={`mt-1 font-semibold ${statusLabel(detailRow).cls}`}>{statusLabel(detailRow).text}</dd>
+              </div>
+              <div className="rounded-lg border border-[#1C2431] bg-[#070A0F] p-3">
+                <dt className="text-slate-500">Balance</dt>
+                <dd className={`mt-1 font-semibold ${Number(detailRow.outstanding) > 0 ? "text-amber-400" : "text-emerald-400"}`}>
+                  {Number(detailRow.outstanding) > 0 ? `${pkr(detailRow.outstanding)} due` : "Paid up"}
+                </dd>
+              </div>
+              <div className="rounded-lg border border-[#1C2431] bg-[#070A0F] p-3 sm:col-span-2">
+                <dt className="text-slate-500">Address & Area</dt>
+                <dd className="mt-1 text-slate-200">
+                  {detailRow.address_line}
+                  {detailRow.area ? `, ${detailRow.area}` : ""}
+                  {detailRow.city ? `, ${detailRow.city}` : ""}
+                </dd>
+              </div>
+              {detailRow.assigned_employee_name && (
+                <div className="rounded-lg border border-[#1C2431] bg-[#070A0F] p-3 sm:col-span-2">
+                  <dt className="text-slate-500">Assigned Employee</dt>
+                  <dd className="mt-1 text-slate-200">{detailRow.assigned_employee_name}</dd>
+                </div>
+              )}
+            </dl>
           </div>
         </div>
       )}

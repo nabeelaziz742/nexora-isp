@@ -297,6 +297,7 @@ export interface DealerCustomerRow {
   service_id: string;
   customer_id: string;
   service_number: string;
+  user_id: string;
   customer_number: string;
   customer_name: string;
   first_name: string;
@@ -347,7 +348,9 @@ export interface DealerCustomerLedger {
   customer: {
     id: string;
     customer_number: string;
+    customer_name?: string;
     full_name: string;
+    user_id?: string;
     phone: string;
   };
   current_balance: string;
@@ -686,13 +689,26 @@ export const dealerPortalService = {
 
   getCustomerEditOptions(customerId: string) {
     return apiRequest<{
-      customer: DealerCustomerEditPayload & { id: string; customer_number: string };
+      customer: DealerCustomerEditPayload & {
+        id: string;
+        customer_number: string;
+        customer_name?: string;
+        user_id?: string;
+      };
       areas: { id: string; name: string; city: string }[];
+      services?: DealerCustomerRow[];
     }>(`/dealer-portal/customers/${customerId}/`);
   },
 
   updateCustomer(customerId: string, payload: Partial<DealerCustomerEditPayload>) {
-    return apiRequest<{ customer: DealerCustomerEditPayload & { id: string }; services: DealerCustomerRow[] }>(
+    return apiRequest<{
+      customer: DealerCustomerEditPayload & {
+        id: string;
+        customer_name?: string;
+        user_id?: string;
+      };
+      services: DealerCustomerRow[];
+    }>(
       `/dealer-portal/customers/${customerId}/`,
       { method: "PATCH", body: payload },
     );

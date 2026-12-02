@@ -1507,6 +1507,75 @@ class DealerPortalTests(TestCase):
             403,
         )
 
+    def test_customer_name_and_read_only_user_id_in_list_and_detail(self):
+        from customers.models import Customer
+        from network.credentials import encrypt_secret
+        from network.models import NetworkAssignment, NetworkNode
+
+        self.grant()
+        self.dealer_login()
+
+        ahmed = Customer.objects.get(organization=self.org, first_name="Ahmed")
+        sana = Customer.objects.get(organization=self.org, first_name="Sana")
+        ahmed_svc = ServiceAccount.objects.get(customer=ahmed)
+        sana_svc = ServiceAccount.objects.get(customer=sana)
+
+        node = NetworkNode.objects.create(
+            organization=self.org,
+            name="Core Router",
+            code="RTR-01",
+            node_type=NetworkNode.NodeType.ROUTER,
+            management_ip="10.0.0.1",
+        )
+        NetworkAssignment.objects.create(
+            organization=self.org,
+            service_account=ahmed_svc,
+            network_node=node,
+            username="ahmed_pppoe_01",
+            network_password_encrypted=encrypt_secret("secret-router-pass"),
+            ip_address="172.16.10.25",
+        )
+
+        # Customer list returns customer_name and user_id without leaking secrets or IP addresses.
+        list_res = self.client.get("/api/v1/dealer-portal/customers/")
+        self.assertEqual(list_res.status_code, 200)
+        by_name = {r["customer_name"]: r for r in list_res.data["results"]}
+        self.assertEqual(by_name["Ahmed"]["user_id"], "ahmed_pppoe_01")
+        self.assertEqual(by_name["Sana"]["user_id"], sana_svc.service_number)
+        for row in list_res.data["results"]:
+            self.assertNotIn("ip_address", row)
+            self.assertNotIn("network_password_encrypted", row)
+            self.assertNotIn("password", row)
+
+        # Searching by router username (user_id) finds Ahmed.
+        search_res = self.client.get("/api/v1/dealer-portal/customers/?search=ahmed_pppoe_01")
+        self.assertEqual([r["customer_name"] for r in search_res.data["results"]], ["Ahmed"])
+
+        # Customer detail GET returns customer_name and user_id cleanly without router secrets/IPs.
+        detail_res = self.client.get(f"/api/v1/dealer-portal/customers/{ahmed.id}/")
+        self.assertEqual(detail_res.status_code, 200)
+        self.assertEqual(detail_res.data["customer"]["customer_name"], "Ahmed")
+        self.assertEqual(detail_res.data["customer"]["user_id"], "ahmed_pppoe_01")
+        self.assertNotIn("ip_address", detail_res.data["customer"])
+        self.assertNotIn("network_password_encrypted", detail_res.data["customer"])
+
+        # PATCH ignores any attempt to mutate user_id; user_id stays read-only.
+        patch_res = self.client.patch(
+            f"/api/v1/dealer-portal/customers/{ahmed.id}/",
+            {"last_name": "Ali", "user_id": "hacked_pppoe"},
+            format="json",
+        )
+        self.assertEqual(patch_res.status_code, 200)
+        self.assertEqual(patch_res.data["customer"]["customer_name"], "Ahmed Ali")
+        self.assertEqual(patch_res.data["customer"]["user_id"], "ahmed_pppoe_01")
+
+        # Ledger detail also includes customer_name and user_id.
+        ledger_res = self.client.get(f"/api/v1/dealer-portal/customers/{ahmed.id}/ledger/")
+        self.assertEqual(ledger_res.status_code, 200)
+        self.assertEqual(ledger_res.data["customer"]["customer_name"], "Ahmed Ali")
+        self.assertEqual(ledger_res.data["customer"]["user_id"], "ahmed_pppoe_01")
+
+
 
 
 

@@ -12,7 +12,7 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
 from billing.models import Invoice, Payment
-from customers.dealer_portal import DealerPortalView, _dealer_services, _service_row
+from customers.dealer_portal import DealerPortalView, _dealer_services, _service_row, _service_user_id
 from customers.import_services import (
     CustomerImportError,
     build_import_template,
@@ -48,6 +48,18 @@ def _get_dealer_customer(request, customer_id) -> Customer:
     return customer
 
 
+def _customer_primary_user_id(request, customer: Customer) -> str:
+    services = list(
+        ServiceAccount.objects.for_organization(request.organization)
+        .filter(customer=customer)
+        .select_related("network_assignment")
+        .order_by("service_number")
+    )
+    active = next((svc for svc in services if svc.status == ServiceAccount.Status.ACTIVE), None)
+    target = active or (services[0] if services else None)
+    return _service_user_id(target) if target else ""
+
+
 def _filtered_customer_rows(request) -> list[dict]:
     today = timezone.localdate()
     services = _dealer_services(request).order_by("customer__first_name", "service_number")
@@ -61,6 +73,7 @@ def _filtered_customer_rows(request) -> list[dict]:
             | Q(customer__phone__icontains=search)
             | Q(customer__customer_number__icontains=search)
             | Q(service_number__icontains=search)
+            | Q(network_assignment__username__icontains=search)
         )
     rows = [_service_row(svc, today) for svc in services[:2000]]
     show = request.query_params.get("show", "").strip().lower()
@@ -216,10 +229,18 @@ class DealerCustomerDetailEditView(DealerPortalView):
             .filter(dealer=request.dealer, is_active=True)
             .order_by("name")
         )
+        today = timezone.localdate()
+        services = (
+            _dealer_services(request)
+            .filter(customer=customer)
+            .order_by("service_number")
+        )
         return Response({
             "customer": {
                 "id": str(customer.id),
                 "customer_number": customer.customer_number,
+                "customer_name": customer.full_name,
+                "user_id": _customer_primary_user_id(request, customer),
                 "first_name": customer.first_name,
                 "last_name": customer.last_name,
                 "phone": customer.phone,
@@ -229,6 +250,7 @@ class DealerCustomerDetailEditView(DealerPortalView):
                 "area": customer.area,
             },
             "areas": [{"id": str(a.id), "name": a.name, "city": a.city} for a in areas],
+            "services": [_service_row(svc, today) for svc in services],
         })
 
     @transaction.atomic
@@ -295,6 +317,8 @@ class DealerCustomerDetailEditView(DealerPortalView):
             "customer": {
                 "id": str(customer.id),
                 "customer_number": customer.customer_number,
+                "customer_name": customer.full_name,
+                "user_id": _customer_primary_user_id(request, customer),
                 "first_name": customer.first_name,
                 "last_name": customer.last_name,
                 "phone": customer.phone,
@@ -460,7 +484,9 @@ class DealerCustomerLedgerView(DealerPortalView):
             "customer": {
                 "id": str(customer.id),
                 "customer_number": customer.customer_number,
+                "customer_name": customer.full_name,
                 "full_name": customer.full_name,
+                "user_id": _customer_primary_user_id(request, customer),
                 "phone": customer.phone,
             },
             "current_balance": str(running),
@@ -557,7 +583,7 @@ def _export_xlsx(rows: list[dict]) -> bytes:
     ws.title = "Customers"
     headers = [
         "Customer #",
-        "Name",
+        "Customer Name",
         "Phone",
         "Area",
         "Package",
@@ -565,6 +591,7 @@ def _export_xlsx(rows: list[dict]) -> bytes:
         "Expiry",
         "Outstanding",
         "Assigned Employee",
+        "User ID",
     ]
     ws.append(headers)
     header_font = Font(bold=True, color="FFFFFF")
@@ -584,6 +611,7 @@ def _export_xlsx(rows: list[dict]) -> bytes:
             row["expiry_date"] or "",
             row["outstanding"],
             row["assigned_employee_name"],
+            row["user_id"],
         ])
 
     for col in ws.columns:
@@ -621,7 +649,7 @@ def _export_pdf(rows: list[dict], dealer_name: str, org_name: str) -> bytes:
     ]
     table_data = [[
         "Customer #",
-        "Name",
+        "Customer Name",
         "Phone",
         "Area",
         "Package",
@@ -629,6 +657,7 @@ def _export_pdf(rows: list[dict], dealer_name: str, org_name: str) -> bytes:
         "Expiry",
         "Outstanding",
         "Employee",
+        "User ID",
     ]]
     for row in rows:
         table_data.append([
@@ -641,11 +670,12 @@ def _export_pdf(rows: list[dict], dealer_name: str, org_name: str) -> bytes:
             Paragraph(row["expiry_date"] or "—", cell_style),
             Paragraph(row["outstanding"], cell_style),
             Paragraph(row["assigned_employee_name"] or "—", cell_style),
+            Paragraph(row["user_id"], cell_style),
         ])
 
     table = Table(
         table_data,
-        colWidths=[24 * mm, 36 * mm, 26 * mm, 28 * mm, 32 * mm, 32 * mm, 22 * mm, 24 * mm, 34 * mm],
+        colWidths=[22 * mm, 32 * mm, 24 * mm, 24 * mm, 28 * mm, 28 * mm, 20 * mm, 22 * mm, 27 * mm, 30 * mm],
         repeatRows=1,
     )
     table.setStyle(TableStyle([
