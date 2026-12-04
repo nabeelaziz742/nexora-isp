@@ -430,10 +430,13 @@ export interface DealerPortalAccess {
 export interface DealerRequestRow {
   id: string;
   inquiry_number: string;
+  customer_number: string;
   full_name: string;
   phone: string;
   area: string;
   package_name: string;
+  assigned_employee_id?: string | null;
+  assigned_employee_name?: string;
   status: string;
   status_label: string;
   created_at: string;
@@ -441,6 +444,7 @@ export interface DealerRequestRow {
 
 export interface DealerRequestPayload {
   full_name: string;
+  customer_number: string;
   phone: string;
   alternate_phone?: string;
   cnic?: string;
@@ -448,6 +452,7 @@ export interface DealerRequestPayload {
   city: string;
   area?: string;
   preferred_package?: string | null;
+  assigned_employee?: string | null;
   notes?: string;
 }
 
@@ -634,6 +639,7 @@ export const dealerPortalService = {
       results: DealerRequestRow[];
       packages: { id: string; name: string; monthly_price: string }[];
       areas?: { id: string; name: string; city: string }[];
+      employees?: { id: string; name: string }[];
       default_city: string;
     }>("/dealer-portal/requests/");
   },

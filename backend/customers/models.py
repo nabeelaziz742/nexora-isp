@@ -831,6 +831,23 @@ class Inquiry(TenantScopedModel):
         related_name="inquiries",
     )
 
+    # Customer ID typed by the dealer when raising the request. Applied as the
+    # customer_number when the office activates this lead (blank = auto-number).
+    requested_customer_number = models.CharField(
+        max_length=50,
+        blank=True,
+    )
+
+    # Which of the dealer's own employees this customer should be tagged to once
+    # activated. Carried onto Customer.assigned_dealer_employee at conversion.
+    requested_dealer_employee = models.ForeignKey(
+        "customers.DealerEmployee",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="requested_inquiries",
+    )
+
     status = models.CharField(
         max_length=30,
         choices=Status.choices,
@@ -1245,7 +1262,7 @@ class ServiceSuspensionLog(TenantScopedModel):
         ]
 
     def __str__(self):
-        return f"{self.service_account.service_number} - {self.event_type} ({self.created_at})"
+        return f"{self.service_account.service_number} - {self.event_type} ({self.created_at})"
 
 class CustomerImportBatch(TenantScopedModel):
     """One bulk upload of customers from a spreadsheet (import history)."""

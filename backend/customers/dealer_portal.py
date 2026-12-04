@@ -803,6 +803,31 @@ def create_dealer_customer_request(*, organization, dealer: Dealer, actor, data:
     if open_duplicate or Customer.objects.for_organization(organization).filter(phone=phone).exists():
         raise ValidationError({"phone": "A customer or open request with this phone number already exists."})
 
+    # The dealer types the customer ID by hand; make sure it is still free.
+    customer_number = data["customer_number"].strip()
+    taken = (
+        Customer.objects.for_organization(organization)
+        .filter(customer_number__iexact=customer_number)
+        .exists()
+        or Inquiry.objects.for_organization(organization)
+        .filter(requested_customer_number__iexact=customer_number, status__in=OPEN_INQUIRY_STATUSES)
+        .exists()
+    )
+    if taken:
+        raise ValidationError({"customer_number": "This customer ID is already in use."})
+
+    # The customer can be tagged to one of this dealer's own employees.
+    requested_employee = None
+    employee_id = data.get("assigned_employee")
+    if employee_id:
+        requested_employee = (
+            DealerEmployee.objects.for_organization(organization)
+            .filter(id=employee_id, dealer=dealer, membership__is_active=True)
+            .first()
+        )
+        if requested_employee is None:
+            raise ValidationError({"assigned_employee": "Selected employee was not found for this dealer."})
+
     package = None
     if data.get("preferred_package"):
         package = (
@@ -828,6 +853,8 @@ def create_dealer_customer_request(*, organization, dealer: Dealer, actor, data:
         connection_type=data.get("connection_type") or Inquiry.ConnectionType.FIBER,
         source=Inquiry.Source.DEALER,
         dealer=dealer,
+        requested_customer_number=customer_number,
+        requested_dealer_employee=requested_employee,
         status=Inquiry.Status.NEW,
         notes=f"Submitted by dealer {dealer.dealer_code} ({dealer.name}). {data.get('notes', '').strip()}".strip(),
         created_by=actor,
@@ -845,6 +872,8 @@ def create_dealer_customer_request(*, organization, dealer: Dealer, actor, data:
 
 class DealerCustomerRequestSerializer(serializers.Serializer):
     full_name = serializers.CharField(max_length=150)
+    # The customer ID the dealer types by hand (no auto-generation).
+    customer_number = serializers.CharField(max_length=50)
     phone = serializers.CharField(max_length=30)
     alternate_phone = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
     email = serializers.EmailField(required=False, allow_blank=True, default="")
@@ -854,7 +883,15 @@ class DealerCustomerRequestSerializer(serializers.Serializer):
     area = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
     preferred_package = serializers.UUIDField(required=False, allow_null=True)
     connection_type = serializers.ChoiceField(choices=Inquiry.ConnectionType.choices, required=False)
+    # Which of the dealer's employees this customer is tagged to (optional).
+    assigned_employee = serializers.UUIDField(required=False, allow_null=True)
     notes = serializers.CharField(max_length=1000, required=False, allow_blank=True, default="")
+
+    def validate_customer_number(self, value):
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Customer ID is required.")
+        return cleaned
 
 
 REQUEST_STATUS_LABELS = {
@@ -866,13 +903,18 @@ REQUEST_STATUS_LABELS = {
 
 
 def _request_row(inquiry: Inquiry) -> dict:
+    employee = inquiry.requested_dealer_employee
+    employee_user = employee.membership.user if employee else None
     return {
         "id": str(inquiry.id),
         "inquiry_number": inquiry.inquiry_number,
+        "customer_number": inquiry.requested_customer_number,
         "full_name": inquiry.full_name,
         "phone": inquiry.phone,
         "area": inquiry.area,
         "package_name": inquiry.preferred_package.name if inquiry.preferred_package else "",
+        "assigned_employee_id": str(employee.id) if employee else None,
+        "assigned_employee_name": (employee_user.get_full_name() or employee_user.email) if employee_user else "",
         "status": inquiry.status,
         "status_label": REQUEST_STATUS_LABELS.get(inquiry.status, "Pending with office"),
         "created_at": inquiry.created_at.isoformat(),
@@ -886,7 +928,7 @@ class DealerCustomerRequestView(DealerPortalView):
         inquiries = (
             Inquiry.objects.for_organization(request.organization)
             .filter(dealer=request.dealer)
-            .select_related("preferred_package")
+            .select_related("preferred_package", "requested_dealer_employee__membership__user")
             .order_by("-created_at")[:200]
         )
         packages = InternetPackage.objects.for_organization(request.organization).filter(is_active=True).order_by("monthly_price")
@@ -895,6 +937,12 @@ class DealerCustomerRequestView(DealerPortalView):
             .filter(dealer=request.dealer, is_active=True)
             .order_by("name")
         )
+        employees = (
+            DealerEmployee.objects.for_organization(request.organization)
+            .filter(dealer=request.dealer, membership__is_active=True, membership__user__is_active=True)
+            .select_related("membership__user")
+            .order_by("membership__user__first_name")
+        )
         return Response({
             "results": [_request_row(inquiry) for inquiry in inquiries],
             "packages": [
@@ -902,6 +950,13 @@ class DealerCustomerRequestView(DealerPortalView):
             ],
             "areas": [
                 {"id": str(a.id), "name": a.name, "city": a.city} for a in areas
+            ],
+            "employees": [
+                {
+                    "id": str(emp.id),
+                    "name": emp.membership.user.get_full_name() or emp.membership.user.email,
+                }
+                for emp in employees
             ],
             "default_city": request.dealer.city or request.organization.city,
         })

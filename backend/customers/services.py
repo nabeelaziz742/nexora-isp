@@ -202,18 +202,20 @@ def generate_dealer_code(*, organization: Organization) -> str:
 def _build_customer_number(*, organization: Organization) -> str:
     prefix = organization.code.upper()[:12]
 
-    last_customer = (
-        Customer.objects.for_organization(organization)
-        .order_by("-created_at")
-        .first()
-    )
-
     sequence = Customer.objects.for_organization(organization).count() + 1
+    number = f"{prefix}-CUST-{sequence:06d}"
 
-    if last_customer is not None:
-        sequence = max(sequence, 1)
+    # Dealers may type manual customer IDs, so an auto number could collide with
+    # one already taken. Advance the sequence until a free number is found.
+    while (
+        Customer.objects.for_organization(organization)
+        .filter(customer_number=number)
+        .exists()
+    ):
+        sequence += 1
+        number = f"{prefix}-CUST-{sequence:06d}"
 
-    return f"{prefix}-CUST-{sequence:06d}"
+    return number
 
 
 def _build_service_number(*, organization: Organization) -> str:
@@ -259,6 +261,8 @@ def activate_customer_service(
     actor: User,
     internet_package_id,
     dealer_id=None,
+    customer_number: str = "",
+    assigned_dealer_employee=None,
     first_name: str,
     last_name: str = "",
     phone: str,
@@ -352,10 +356,26 @@ def activate_customer_service(
             "A customer with this phone already exists in this organization."
         )
 
+    # Use the customer ID typed by the dealer when present; otherwise auto-number.
+    requested_number = (customer_number or "").strip()
+    if requested_number:
+        if (
+            Customer.objects.for_organization(organization)
+            .filter(customer_number__iexact=requested_number)
+            .exists()
+        ):
+            raise CustomerActivationError(
+                "A customer with this ID already exists in this organization."
+            )
+        resolved_customer_number = requested_number
+    else:
+        resolved_customer_number = _build_customer_number(organization=organization)
+
     customer = Customer.objects.create(
         organization=organization,
-        customer_number=_build_customer_number(organization=organization),
+        customer_number=resolved_customer_number,
         dealer=dealer,
+        assigned_dealer_employee=assigned_dealer_employee,
         first_name=first_name,
         last_name=last_name,
         phone=phone,
@@ -555,6 +575,8 @@ def convert_inquiry_to_customer(
         actor=actor,
         internet_package_id=pkg_id,
         dealer_id=inquiry.dealer_id if inquiry.dealer else None,
+        customer_number=inquiry.requested_customer_number,
+        assigned_dealer_employee=inquiry.requested_dealer_employee,
         first_name=first_name,
         last_name=last_name,
         phone=inquiry.phone,

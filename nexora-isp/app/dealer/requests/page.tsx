@@ -16,6 +16,7 @@ const inputClass =
 
 const EMPTY: DealerRequestPayload = {
   full_name: "",
+  customer_number: "",
   phone: "",
   alternate_phone: "",
   cnic: "",
@@ -23,6 +24,7 @@ const EMPTY: DealerRequestPayload = {
   city: "",
   area: "",
   preferred_package: "",
+  assigned_employee: "",
   notes: "",
 };
 
@@ -36,6 +38,7 @@ export default function DealerRequestsPage() {
   const [rows, setRows] = useState<DealerRequestRow[]>([]);
   const [packages, setPackages] = useState<{ id: string; name: string; monthly_price: string }[]>([]);
   const [areas, setAreas] = useState<{ id: string; name: string; city: string }[]>([]);
+  const [employees, setEmployees] = useState<{ id: string; name: string }[]>([]);
   const [form, setForm] = useState<DealerRequestPayload>(EMPTY);
   const [defaultCity, setDefaultCity] = useState("");
   const [loading, setLoading] = useState(true);
@@ -48,6 +51,7 @@ export default function DealerRequestsPage() {
       setRows(data.results);
       setPackages(data.packages);
       setAreas(data.areas ?? []);
+      setEmployees(data.employees ?? []);
       setDefaultCity(data.default_city);
       setForm((current) => (current.city ? current : { ...current, city: data.default_city }));
     } catch (err) {
@@ -72,6 +76,7 @@ export default function DealerRequestsPage() {
       const row = await dealerPortalService.createRequest({
         ...form,
         preferred_package: form.preferred_package || null,
+        assigned_employee: form.assigned_employee || null,
       });
       toast.success(`Sent to the office as ${row.inquiry_number}. They will install the connection.`);
       setForm({ ...EMPTY, city: defaultCity });
@@ -83,7 +88,13 @@ export default function DealerRequestsPage() {
     }
   }
 
-  const canSubmit = form.full_name.trim() && form.phone.trim() && form.address_line.trim() && form.city.trim() && !saving;
+  const canSubmit =
+    form.full_name.trim() &&
+    form.customer_number.trim() &&
+    form.phone.trim() &&
+    form.address_line.trim() &&
+    form.city.trim() &&
+    !saving;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_1fr]">
@@ -100,6 +111,15 @@ export default function DealerRequestsPage() {
           <label className="text-xs text-slate-400 sm:col-span-2">
             Customer name *
             <input value={form.full_name} onChange={(e) => set("full_name", e.target.value)} className={inputClass} />
+          </label>
+          <label className="text-xs text-slate-400 sm:col-span-2">
+            Customer ID *
+            <input
+              value={form.customer_number}
+              onChange={(e) => set("customer_number", e.target.value)}
+              placeholder="Apni marzi ki customer ID (e.g. 1001)"
+              className={inputClass}
+            />
           </label>
           <label className="text-xs text-slate-400">
             Mobile number *
@@ -157,6 +177,23 @@ export default function DealerRequestsPage() {
               ))}
             </select>
           </label>
+          {employees.length > 0 && (
+            <label className="text-xs text-slate-400 sm:col-span-2">
+              Assign to employee
+              <select
+                value={form.assigned_employee ?? ""}
+                onChange={(e) => set("assigned_employee", e.target.value)}
+                className={inputClass}
+              >
+                <option value="">Not assigned</option>
+                {employees.map((emp) => (
+                  <option key={emp.id} value={emp.id}>
+                    {emp.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="text-xs text-slate-400 sm:col-span-2">
             Notes for the office
             <textarea value={form.notes} onChange={(e) => set("notes", e.target.value)} rows={2}
@@ -186,12 +223,16 @@ export default function DealerRequestsPage() {
             {rows.map((row) => (
               <li key={row.id} className="flex items-center justify-between gap-3 px-4 py-3">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-slate-200">{row.full_name}</p>
+                  <p className="truncate text-sm font-medium text-slate-200">
+                    {row.full_name}
+                    {row.customer_number ? <span className="text-slate-500"> · ID {row.customer_number}</span> : ""}
+                  </p>
                   <p className="text-xs text-slate-500">
                     {row.phone}{row.area ? ` · ${row.area}` : ""}{row.package_name ? ` · ${row.package_name}` : ""}
                   </p>
                   <p className="text-[11px] text-slate-500">
                     {row.inquiry_number} · {new Date(row.created_at).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}
+                    {row.assigned_employee_name ? ` · ${row.assigned_employee_name}` : ""}
                   </p>
                 </div>
                 <span className={`shrink-0 text-xs font-semibold ${statusClass(row.status)}`}>{row.status_label}</span>
