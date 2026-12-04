@@ -117,7 +117,7 @@ export default function DealerRequestsPage() {
             <input
               value={form.customer_number}
               onChange={(e) => set("customer_number", e.target.value)}
-              placeholder="Apni marzi ki customer ID (e.g. 1001)"
+              placeholder="Enter customer ID (e.g. 1001)"
               className={inputClass}
             />
           </label>
@@ -177,9 +177,9 @@ export default function DealerRequestsPage() {
               ))}
             </select>
           </label>
-          {employees.length > 0 && (
+          
             <label className="text-xs text-slate-400 sm:col-span-2">
-              Assign to employee
+              Assign Employee
               <select
                 value={form.assigned_employee ?? ""}
                 onChange={(e) => set("assigned_employee", e.target.value)}
@@ -193,7 +193,6 @@ export default function DealerRequestsPage() {
                 ))}
               </select>
             </label>
-          )}
           <label className="text-xs text-slate-400 sm:col-span-2">
             Notes for the office
             <textarea value={form.notes} onChange={(e) => set("notes", e.target.value)} rows={2}

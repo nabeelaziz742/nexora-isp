@@ -8,7 +8,7 @@ import { ApiError } from "@/services/api-error";
 import { dealerPortalService, type DealerCompanyInfo } from "@/services/dealer-portal.service";
 
 const inputClass =
-  "mt-1 h-10 w-full rounded-lg border border-[#263142] bg-[#070B12] px-3 text-sm text-white disabled:cursor-not-allowed disabled:opacity-60 focus:border-blue-500 focus:outline-none";
+  "mt-1 h-10 w-full rounded-lg border border-slate-300 dark:border-[#263142] bg-white dark:bg-[#070B12] px-3 text-sm text-slate-900 dark:text-white disabled:cursor-not-allowed disabled:opacity-60 focus:border-blue-500 focus:outline-none";
 
 export default function DealerCompanyInfoPage() {
   const [info, setInfo] = useState<DealerCompanyInfo | null>(null);
@@ -71,7 +71,7 @@ export default function DealerCompanyInfoPage() {
       <div className="mb-4 flex items-center gap-2.5">
         <Building2 className="h-5 w-5 text-blue-400" />
         <div>
-          <h1 className="text-xl font-bold text-white">Company Info</h1>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-white">Company Info</h1>
           <p className="text-sm text-slate-400">
             Your shop / office contact details. Commission rates and ISP settings stay locked.
           </p>
@@ -89,10 +89,10 @@ export default function DealerCompanyInfoPage() {
           <Loader2 className="h-6 w-6 animate-spin text-blue-500" />
         </div>
       ) : info ? (
-        <form onSubmit={handleSave} className="rounded-xl border border-[#1C2431] bg-[#0D1117] p-5">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#1C2431] pb-3 text-xs text-slate-400">
+        <form onSubmit={handleSave} className="rounded-xl border border-slate-200 dark:border-[#1C2431] bg-white dark:bg-[#0D1117] p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-[#1C2431] pb-3 text-xs text-slate-500 dark:text-slate-400">
             <span>
-              Dealer: <strong className="text-white">{info.name}</strong> ({info.dealer_code})
+              Dealer: <strong className="text-slate-900 dark:text-white">{info.name}</strong> ({info.dealer_code})
             </span>
             {!info.can_edit && (
               <span className="rounded bg-amber-500/15 px-2 py-0.5 text-amber-300">
