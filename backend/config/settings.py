@@ -288,6 +288,8 @@ EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = _bool_env("EMAIL_USE_TLS", True if (os.getenv("EMAIL_PORT") == "587" or os.getenv("EMAIL_HOST") == "smtp.gmail.com") else False)
 EMAIL_USE_SSL = _bool_env("EMAIL_USE_SSL", False)
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", os.getenv("EMAIL_HOST_USER") or "no-reply@nexora.local")
+# Fail fast instead of hanging the request if the SMTP server is unreachable.
+EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "10"))
 
 # Public address of the web app, used in emailed links (password reset).
 FRONTEND_BASE_URL = os.getenv("FRONTEND_BASE_URL", "http://localhost:3000").rstrip("/")
