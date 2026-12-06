@@ -1,4 +1,4 @@
-import { apiRequest, normalizeList, type ListResponse } from "@/services/api-client";
+import { apiRequest, normalizeList, type ListResponse, type PaginatedResponse } from "@/services/api-client";
 
 export type CustomerServiceStatus =
   | "ACTIVE"
@@ -198,6 +198,15 @@ export interface GetCustomersParams {
   area?: string;
   package_id?: string;
   is_active?: boolean | string;
+  page?: number;
+  page_size?: number;
+}
+
+export interface PaginatedCustomerResult {
+  results: CustomerListItem[];
+  count: number;
+  next: string | null;
+  previous: string | null;
 }
 
 interface GetPackagesParams {
@@ -227,6 +236,23 @@ export const customersService = {
       `/customers/${buildQueryString(params as Record<string, string | boolean | undefined>)}`
     );
     return normalizeList<CustomerListItem>(res);
+  },
+
+  async getCustomersPaginated(params?: GetCustomersParams): Promise<PaginatedCustomerResult> {
+    const res = await apiRequest<PaginatedResponse<CustomerListItem>>(
+      `/customers/${buildQueryString(params as Record<string, string | boolean | undefined>)}`
+    );
+    if (typeof res === "object" && res !== null && "results" in res) {
+      return {
+        results: (res as PaginatedResponse<CustomerListItem>).results ?? [],
+        count: (res as PaginatedResponse<CustomerListItem>).count ?? 0,
+        next: (res as PaginatedResponse<CustomerListItem>).next ?? null,
+        previous: (res as PaginatedResponse<CustomerListItem>).previous ?? null,
+      };
+    }
+    // Fallback if API returns unpaginated array
+    const list = Array.isArray(res) ? res : [];
+    return { results: list as CustomerListItem[], count: list.length, next: null, previous: null };
   },
 
   getCustomer(customerId: string): Promise<CustomerDetail> {
