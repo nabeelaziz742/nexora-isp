@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  ChevronLeft,
+  ChevronRight,
   Filter,
   Plus,
   RefreshCw,
@@ -23,6 +25,7 @@ import {
   type CustomerListItem,
   type CustomerServiceStatus,
   type InternetPackage,
+  type PaginatedCustomerResult,
 } from "@/services/customers.service";
 import { geoService, type City, type Area } from "@/services/geo.service";
 
@@ -43,6 +46,13 @@ export default function CustomersPage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Pagination States
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const [nextPage, setNextPage] = useState<string | null>(null);
+  const [previousPage, setPreviousPage] = useState<string | null>(null);
+  const pageSize = 25;
 
   // Load Packages and Cities for Filter Options
   useEffect(() => {
@@ -76,24 +86,33 @@ export default function CustomersPage() {
     }
   }, [cityFilter, cities]);
 
-  const loadCustomers = useCallback(async () => {
+  const loadCustomers = useCallback(async (page = currentPage) => {
     try {
       setLoading(true);
       setError(null);
 
-      const data = await customersService.getCustomers({
+      const data = await customersService.getCustomersPaginated({
         search,
         status: statusFilter,
         city: cityFilter,
         area: areaFilter,
         package_id: packageFilter,
         is_active: activeFilter || undefined,
+        page,
+        page_size: pageSize,
       });
 
-      setCustomers(data);
+      setCustomers(data.results);
+      setTotalCount(data.count);
+      setNextPage(data.next);
+      setPreviousPage(data.previous);
+      setCurrentPage(page);
     } catch (requestError) {
       console.error("Failed to load customers:", requestError);
       setCustomers([]);
+      setTotalCount(0);
+      setNextPage(null);
+      setPreviousPage(null);
       setError(
         requestError instanceof Error
           ? requestError.message
@@ -102,17 +121,18 @@ export default function CustomersPage() {
     } finally {
       setLoading(false);
     }
-  }, [search, statusFilter, activeFilter, cityFilter, areaFilter, packageFilter]);
+  }, [search, statusFilter, activeFilter, cityFilter, areaFilter, packageFilter, currentPage, pageSize]);
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
-      void loadCustomers();
+      void loadCustomers(1);
     }, search ? 300 : 0);
 
     return () => {
       window.clearTimeout(timeoutId);
     };
-  }, [loadCustomers, search]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search, statusFilter, activeFilter, cityFilter, areaFilter, packageFilter]);
 
   const hasActiveFilters = Boolean(
     search || statusFilter || activeFilter || cityFilter || areaFilter || packageFilter
@@ -125,10 +145,11 @@ export default function CustomersPage() {
     setCityFilter("");
     setAreaFilter("");
     setPackageFilter("");
+    setCurrentPage(1);
   };
 
   const stats = useMemo(() => {
-    const total = customers.length;
+    // Active/Grace/Suspended counts from current page only (approximate for display)
     const activeServices = customers.filter(
       (customer) => customer.service_status === "ACTIVE"
     ).length;
@@ -142,12 +163,14 @@ export default function CustomersPage() {
     ).length;
 
     return [
-      { label: "Total Subscribers", value: total, icon: Users, color: "text-blue-400" },
+      { label: "Total Subscribers", value: totalCount, icon: Users, color: "text-blue-400" },
       { label: "Active Services", value: activeServices, icon: Wifi, color: "text-green-400" },
       { label: "Grace Period", value: gracePeriod, icon: Wifi, color: "text-amber-400" },
       { label: "Suspended / Pending", value: suspended, icon: Wifi, color: "text-red-400" },
     ];
-  }, [customers]);
+  }, [customers, totalCount]);
+
+  const totalPages = Math.ceil(totalCount / pageSize);
 
   return (
     <div className="space-y-6">
@@ -168,7 +191,7 @@ export default function CustomersPage() {
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={() => void loadCustomers()}
+            onClick={() => void loadCustomers(currentPage)}
             disabled={loading}
             className="flex h-8.5 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:text-white disabled:opacity-50"
           >
@@ -405,9 +428,91 @@ export default function CustomersPage() {
             onActionClick={hasActiveFilters ? resetFilters : undefined}
           />
         ) : (
-          <CustomersTable customers={customers} />
+          <>
+            <CustomersTable customers={customers} />
+
+            {/* Pagination Controls */}
+            {totalPages > 1 && (
+              <div className="mt-4 flex items-center justify-between border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Showing{" "}
+                  <span className="font-medium text-white">
+                    {(currentPage - 1) * pageSize + 1}
+                  </span>
+                  {" "}to{" "}
+                  <span className="font-medium text-white">
+                    {Math.min(currentPage * pageSize, totalCount)}
+                  </span>
+                  {" "}of{" "}
+                  <span className="font-medium text-white">
+                    {totalCount.toLocaleString()}
+                  </span>
+                  {" "}subscribers
+                </p>
+
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={!previousPage || loading}
+                    onClick={() => void loadCustomers(currentPage - 1)}
+                    className="flex size-8 items-center justify-center border border-[var(--border)] bg-[var(--background)] text-[var(--text-secondary)] transition-colors hover:text-white disabled:opacity-30 disabled:cursor-not-allowed"
+                  >
+                    <ChevronLeft className="size-4" />
+                  </button>
+
+                  {Array.from({ length: totalPages }, (_, i) => i + 1)
+                    .filter((page) => {
+                      // Show first, last, current, and neighbors
+                      if (page === 1 || page === totalPages) return true;
+                      if (Math.abs(page - currentPage) <= 1) return true;
+                      return false;
+                    })
+                    .reduce<(number | "ellipsis")[]>((acc, page, idx, arr) => {
+                      if (idx > 0 && page - (arr[idx - 1] ?? 0) > 1) {
+                        acc.push("ellipsis");
+                      }
+                      acc.push(page);
+                      return acc;
+                    }, [])
+                    .map((item, idx) =>
+                      item === "ellipsis" ? (
+                        <span
+                          key={`ellipsis-${idx}`}
+                          className="flex size-8 items-center justify-center text-xs text-[var(--text-muted)]"
+                        >
+                          …
+                        </span>
+                      ) : (
+                        <button
+                          key={item}
+                          type="button"
+                          disabled={loading}
+                          onClick={() => void loadCustomers(item)}
+                          className={`flex size-8 items-center justify-center border text-xs font-medium transition-colors ${
+                            item === currentPage
+                              ? "border-blue-500 bg-blue-500/10 text-blue-400"
+                              : "border-[var(--border)] bg-[var(--background)] text-[var(--text-secondary)] hover:text-white"
+                          }`}
+                        >
+                          {item}
+                        </button>
+                      )
+                    )}
+
+                  <button
+                    type="button"
+                    disabled={!nextPage || loading}
+                    onClick={() => void loadCustomers(currentPage + 1)}
+                    className="flex size-8 items-center justify-center border border-[var(--border)] bg-[var(--background)] text-[var(--text-secondary)] transition-colors hover:text-white disabled:opacity-30 disabled:cursor-not-allowed"
+                  >
+                    <ChevronRight className="size-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>
   );
-}
+}
