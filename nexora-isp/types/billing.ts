@@ -302,6 +302,8 @@ export interface InvoiceFilters {
   due_state?: InvoiceDueState;
   service_account_id?: string;
   customer_id?: string;
+  page?: number;
+  page_size?: number;
 }
 
 export interface PaymentFilters {
@@ -309,6 +311,8 @@ export interface PaymentFilters {
   payment_method?: PaymentMethod | "";
   service_account_id?: string;
   customer_id?: string;
+  page?: number;
+  page_size?: number;
 }
 
 // Legacy billing UI compatibility types.

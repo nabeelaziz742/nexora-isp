@@ -24,6 +24,7 @@ import {
   useState,
 } from "react";
 
+import Pagination from "@/components/ui/Pagination";
 import { billingService } from "@/services/billing.service";
 import {
   customersService,
@@ -160,6 +161,9 @@ export default function BillingPage() {
     useState(false);
 
   const [error, setError] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const pageSize = 25;
 
   const [search, setSearch] = useState("");
 
@@ -232,7 +236,7 @@ export default function BillingPage() {
     useState(false);
 
   const loadBillingData = useCallback(
-    async (showRefreshState = false) => {
+    async (page = currentPage, showRefreshState = false) => {
       if (showRefreshState) {
         setRefreshing(true);
       } else {
@@ -245,16 +249,20 @@ export default function BillingPage() {
         const [summaryData, invoiceData] =
           await Promise.all([
             billingService.getSummary(),
-            billingService.getInvoices({
+            billingService.getInvoicesPaginated({
               search,
               status: statusFilter,
               due_state: dueStateFilter,
               billing_period: billingPeriod,
+              page,
+              page_size: pageSize,
             }),
           ]);
 
         setSummary(summaryData);
-        setInvoices(invoiceData);
+        setInvoices(invoiceData.results);
+        setTotalCount(invoiceData.count);
+        setCurrentPage(page);
 
         // Prepaid expiry list is supplementary; it must not block billing.
         billingService
@@ -274,7 +282,9 @@ export default function BillingPage() {
     },
     [
       billingPeriod,
+      currentPage,
       dueStateFilter,
+      pageSize,
       search,
       statusFilter,
     ],
@@ -282,13 +292,14 @@ export default function BillingPage() {
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
-      void loadBillingData();
+      void loadBillingData(1);
     }, 250);
 
     return () => {
       window.clearTimeout(timeout);
     };
-  }, [loadBillingData]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [billingPeriod, dueStateFilter, search, statusFilter]);
 
   const metrics = useMemo(() => {
     if (!summary) {
@@ -398,7 +409,7 @@ export default function BillingPage() {
 
       setSelectedInvoice(null);
 
-      await loadBillingData(true);
+      await loadBillingData(currentPage, true);
     } catch (requestError) {
       setPaymentError(
         requestError instanceof Error
@@ -420,7 +431,7 @@ export default function BillingPage() {
 
     try {
       const data =
-        await customersService.getCustomers();
+        await customersService.getCustomers({ page_size: 100 });
 
       setCustomers(data);
     } catch {
@@ -506,7 +517,7 @@ export default function BillingPage() {
       setGenerateError("");
       setGenerateSuccess(true);
 
-      await loadBillingData(true);
+      await loadBillingData(currentPage, true);
 
       window.setTimeout(() => {
         closeGenerateInvoiceModal();
@@ -559,7 +570,7 @@ export default function BillingPage() {
 
           <button
             type="button"
-            onClick={() => void loadBillingData(true)}
+            onClick={() => void loadBillingData(currentPage, true)}
             disabled={refreshing}
             className="flex h-8.5 items-center gap-1.5 rounded-md border border-[#202938] bg-[#111827] px-3 text-xs font-medium text-[#CBD5E1] transition-colors hover:bg-[#182131] disabled:cursor-not-allowed disabled:opacity-60"
           >
@@ -925,6 +936,15 @@ export default function BillingPage() {
         </div>
       </div>
 
+      <Pagination
+        currentPage={currentPage}
+        totalCount={totalCount}
+        pageSize={pageSize}
+        onPageChange={(page) => void loadBillingData(page, true)}
+        loading={loading || refreshing}
+        itemLabel="invoices"
+      />
+
       {selectedInvoice ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
           <div className="w-full max-w-md border border-[#202938] bg-[#0D1117] shadow-2xl">
@@ -1075,7 +1095,7 @@ export default function BillingPage() {
                   type="button"
                   onClick={closePayment}
                   disabled={paymentSubmitting}
-                  className="h-10 border border-[#202938] px-4 text-xs font-medium text-[#94A3B8] transition-colors hover:bg-[#111827]"
+                  className="h-9 rounded-lg border border-[#202938] px-4 text-xs font-medium text-[#94A3B8] transition-colors hover:bg-[#111827]"
                 >
                   Cancel
                 </button>
@@ -1083,7 +1103,7 @@ export default function BillingPage() {
                 <button
                   type="submit"
                   disabled={paymentSubmitting}
-                  className="flex h-10 items-center gap-2 bg-[#3B82F6] px-4 text-xs font-medium text-white transition-colors hover:bg-[#2563EB] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="flex h-9 items-center gap-2 rounded-lg bg-[#3B82F6] px-4 text-xs font-medium text-white transition-colors hover:bg-[#2563EB] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {paymentSubmitting ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -1279,7 +1299,7 @@ export default function BillingPage() {
                   type="button"
                   onClick={closeGenerateInvoiceModal}
                   disabled={generatingInvoice}
-                  className="h-10 border border-[#202938] px-5 text-xs text-[#CBD5E1] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="h-9 rounded-lg border border-[#202938] px-4 text-xs text-[#CBD5E1] disabled:cursor-not-allowed disabled:opacity-60"
                 >
 
                   Cancel
@@ -1294,7 +1314,7 @@ export default function BillingPage() {
                     !selectedCustomerId ||
                     !selectedServiceAccountId
                   }
-                  className="flex h-10 items-center gap-2 bg-emerald-600 px-5 text-xs font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="flex h-9 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-xs font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
 
                   {generatingInvoice ? (

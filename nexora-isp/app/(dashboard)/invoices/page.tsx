@@ -19,6 +19,7 @@ import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import Pagination from "@/components/ui/Pagination";
 import { billingService } from "@/services/billing.service";
 import {
   customersService,
@@ -102,6 +103,9 @@ export default function InvoicesPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const pageSize = 25;
 
   // Filters
   const [search, setSearch] = useState("");
@@ -165,38 +169,46 @@ export default function InvoicesPage() {
   const [submittingMonthlyRun, setSubmittingMonthlyRun] = useState(false);
 
   // Load Data
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (page = currentPage) => {
     try {
       setError("");
       const [summaryRes, invoicesRes] = await Promise.all([
         billingService.getSummary(),
-        billingService.getInvoices({
+        billingService.getInvoicesPaginated({
           status: statusFilter,
           due_state: dueStateFilter,
           search: search.trim() || undefined,
           billing_period: billingPeriod || undefined,
+          page,
+          page_size: pageSize,
         }),
       ]);
       setSummary(summaryRes);
-      setInvoices(invoicesRes);
+      setInvoices(invoicesRes.results);
+      setTotalCount(invoicesRes.count);
+      setCurrentPage(page);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load invoices.");
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [statusFilter, dueStateFilter, search, billingPeriod]);
+  }, [statusFilter, dueStateFilter, search, billingPeriod, currentPage, pageSize]);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    const timeoutId = window.setTimeout(() => {
+      void loadData(1);
+    }, search ? 300 : 0);
+    return () => window.clearTimeout(timeoutId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [statusFilter, dueStateFilter, search, billingPeriod]);
 
   // Load Customers for Custom Invoice
   const handleOpenCustomInvoiceModal = async () => {
     setIsCustomInvoiceOpen(true);
     if (customersList.length === 0) {
       try {
-        const res = await customersService.getCustomers();
+        const res = await customersService.getCustomers({ page_size: 100 });
         setCustomersList(res);
       } catch {
         toast.error("Failed to load customer list.");
@@ -423,7 +435,7 @@ export default function InvoicesPage() {
             type="button"
             onClick={() => {
               setRefreshing(true);
-              void loadData();
+              void loadData(currentPage);
             }}
             disabled={refreshing}
             className="flex h-9 items-center gap-1.5 border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text-muted)] hover:bg-white/[0.04] hover:text-white"
@@ -747,6 +759,15 @@ export default function InvoicesPage() {
           </div>
         )}
       </div>
+
+      <Pagination
+        currentPage={currentPage}
+        totalCount={totalCount}
+        pageSize={pageSize}
+        onPageChange={(page) => void loadData(page)}
+        loading={loading || refreshing}
+        itemLabel="invoices"
+      />
 
       {/* Invoice Detail Drawer */}
       {isDetailDrawerOpen && (

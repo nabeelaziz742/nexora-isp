@@ -16,6 +16,7 @@ import {
 
 import EmptyState from "@/components/ui/EmptyState";
 import ErrorState from "@/components/ui/ErrorState";
+import Pagination from "@/components/ui/Pagination";
 import Skeleton from "@/components/ui/Skeleton";
 import {
   promisesService,
@@ -65,6 +66,9 @@ export default function PromisesPage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const pageSize = 25;
 
   // Modals & Action States
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -109,7 +113,7 @@ export default function PromisesPage() {
   useEffect(() => {
     async function loadCustomers() {
       try {
-        const custList = await customersService.getCustomers();
+        const custList = await customersService.getCustomers({ page_size: 100 });
         setCustomers(custList);
       } catch {
         // Silently handle
@@ -119,15 +123,19 @@ export default function PromisesPage() {
   }, []);
 
   // Fetch Promises
-  const fetchPromises = async () => {
+  const fetchPromises = async (page = currentPage) => {
     setLoading(true);
     setError(null);
     try {
-      const data = await promisesService.getPromises({
+      const data = await promisesService.getPromisesPaginated({
         status: statusFilter || undefined,
         search: search.trim() || undefined,
+        page,
+        page_size: pageSize,
       });
-      setPromises(data);
+      setPromises(data.results);
+      setTotalCount(data.count);
+      setCurrentPage(page);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to load promises.");
     } finally {
@@ -136,23 +144,23 @@ export default function PromisesPage() {
   };
 
   useEffect(() => {
-    fetchPromises();
+    void fetchPromises(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- search text is applied on submit/Enter, not on every keystroke
   }, [statusFilter]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    fetchPromises();
+    void fetchPromises(1);
   };
 
   // Stats
   const stats = useMemo(() => {
-    const total = promises.length;
+    const total = totalCount;
     const active = promises.filter((p) => p.status === "ACTIVE" || p.status === "PENDING").length;
     const fulfilled = promises.filter((p) => p.status === "FULFILLED").length;
     const brokenOrExpired = promises.filter((p) => p.status === "BROKEN" || p.status === "EXPIRED").length;
     return { total, active, fulfilled, brokenOrExpired };
-  }, [promises]);
+  }, [promises, totalCount]);
 
   // Create Promise Submit
   const handleCreatePromise = async (e: React.FormEvent) => {
@@ -171,7 +179,7 @@ export default function PromisesPage() {
         status: newPromise.status,
       });
       setShowCreateModal(false);
-      fetchPromises();
+      void fetchPromises(1);
     } catch (err: unknown) {
       setFormError(err instanceof Error ? err.message : "Failed to create promise to pay.");
     } finally {
@@ -192,7 +200,7 @@ export default function PromisesPage() {
         notes: transitionForm.notes,
       });
       setShowTransitionModal(false);
-      fetchPromises();
+      void fetchPromises(currentPage);
     } catch (err: unknown) {
       setFormError(err instanceof Error ? err.message : "Failed to transition status.");
     } finally {
@@ -214,7 +222,7 @@ export default function PromisesPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <button
-            onClick={() => fetchPromises()}
+            onClick={() => void fetchPromises(currentPage)}
             className="inline-flex h-8.5 items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/80 px-3 text-xs sm:text-sm font-medium text-slate-300 hover:bg-slate-700 hover:text-white transition"
           >
             <RefreshCw className="h-3.5 w-3.5" />
@@ -296,6 +304,7 @@ export default function PromisesPage() {
                 onClick={() => {
                   setSearch("");
                   setStatusFilter("");
+                  void fetchPromises(1);
                 }}
                 className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-2 text-xs font-medium text-slate-400 hover:text-white transition"
               >
@@ -423,6 +432,15 @@ export default function PromisesPage() {
         </div>
       )}
 
+      <Pagination
+        currentPage={currentPage}
+        totalCount={totalCount}
+        pageSize={pageSize}
+        onPageChange={(page) => void fetchPromises(page)}
+        loading={loading}
+        itemLabel="promises"
+      />
+
       {/* CREATE PROMISE MODAL */}
       {showCreateModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm animate-in fade-in">
@@ -537,7 +555,7 @@ export default function PromisesPage() {
                 <button
                   type="submit"
                   disabled={formSubmitting}
-                  className="rounded-lg bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 transition"
+                  className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 transition"
                 >
                   {formSubmitting ? "Recording..." : "Save Commitment"}
                 </button>
@@ -624,7 +642,7 @@ export default function PromisesPage() {
                 <button
                   type="submit"
                   disabled={formSubmitting}
-                  className="rounded-lg bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 transition"
+                  className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 transition"
                 >
                   {formSubmitting ? "Updating..." : "Confirm Status"}
                 </button>
