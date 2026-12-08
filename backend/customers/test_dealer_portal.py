@@ -250,13 +250,14 @@ class DealerPortalTests(TestCase):
         listing = self.client.get("/api/v1/dealer-portal/requests/").data
         package_id = listing["packages"][0]["id"]
         response = self.client.post("/api/v1/dealer-portal/requests/", {
-            "full_name": "Naveed Akhtar", "phone": "03009990001", "address_line": "House 9",
-            "city": "Lahore", "area": "Johar Town", "preferred_package": package_id,
+            "full_name": "Naveed Akhtar", "customer_number": "DLR-CUST-901", "phone": "03009990001",
+            "address_line": "House 9", "city": "Lahore", "area": "Johar Town", "preferred_package": package_id,
         }, format="json")
         self.assertEqual(response.status_code, 201, response.data)
         inquiry = Inquiry.objects.get(id=response.data["id"])
         self.assertEqual(inquiry.dealer, self.dealer)
         self.assertEqual(inquiry.source, Inquiry.Source.DEALER)
+        self.assertEqual(inquiry.requested_customer_number, "DLR-CUST-901")
         self.assertEqual(response.data["status_label"], "Pending with office")
         rows = self.client.get("/api/v1/dealer-portal/requests/").data["results"]
         self.assertEqual([row["full_name"] for row in rows], ["Naveed Akhtar"])
@@ -265,7 +266,8 @@ class DealerPortalTests(TestCase):
         self.grant()
         self.dealer_login()
         response = self.client.post("/api/v1/dealer-portal/requests/", {
-            "full_name": "Dup", "phone": "03001111113", "address_line": "x", "city": "Lahore",
+            "full_name": "Dup", "customer_number": "DLR-CUST-902", "phone": "03001111113",
+            "address_line": "x", "city": "Lahore",
         }, format="json")
         self.assertEqual(response.status_code, 400)
         self.assertIn("phone", response.data)
