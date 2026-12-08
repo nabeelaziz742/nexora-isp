@@ -110,9 +110,9 @@ export default function DealerAreasPage() {
         {canManage && (
           <button
             onClick={openCreate}
-            className="flex h-10 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-500"
+            className="flex h-9 items-center gap-2 rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white hover:bg-blue-500"
           >
-            <Plus className="h-4 w-4" /> Add Area
+            <Plus className="h-3.5 w-3.5" /> Add Area
           </button>
         )}
       </div>
@@ -242,14 +242,14 @@ export default function DealerAreasPage() {
                 type="button"
                 onClick={() => setModalOpen(false)}
                 disabled={saving}
-                className="h-11 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300"
+                className="h-9 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={!form.name.trim() || saving}
-                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-500"
+                className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-500"
               >
                 {saving && <Loader2 className="h-4 w-4 animate-spin" />}
                 {editing ? "Save Changes" : "Add Area"}

@@ -221,14 +221,14 @@ export default function DealerCollectionsPage() {
                 type="button"
                 onClick={() => setReverseRow(null)}
                 disabled={reversing}
-                className="h-10 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300"
+                className="h-9 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={reversing || !reverseReason.trim()}
-                className="flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-red-600 text-sm font-semibold text-white hover:bg-red-500 disabled:cursor-not-allowed disabled:bg-slate-600"
+                className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-red-600 text-sm font-semibold text-white hover:bg-red-500 disabled:cursor-not-allowed disabled:bg-slate-600"
               >
                 {reversing && <Loader2 className="h-4 w-4 animate-spin" />}
                 Confirm Reverse

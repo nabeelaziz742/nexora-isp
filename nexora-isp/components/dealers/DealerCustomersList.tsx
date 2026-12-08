@@ -815,13 +815,13 @@ export default function DealerCustomersList({
               </label>
             </div>
             <div className="mt-5 flex gap-2">
-              <button type="button" onClick={() => setEditRow(null)} disabled={editSaving} className="h-11 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300">
+              <button type="button" onClick={() => setEditRow(null)} disabled={editSaving} className="h-9 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300">
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={editSaving || !editForm.first_name.trim() || !editForm.phone.trim() || !editForm.address_line.trim()}
-                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-500"
+                className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-500"
               >
                 {editSaving && <Loader2 className="h-4 w-4 animate-spin" />} Save
               </button>
@@ -847,13 +847,13 @@ export default function DealerCustomersList({
               />
             </label>
             <div className="mt-5 flex gap-2">
-              <button type="button" onClick={() => setDeactivateRow(null)} disabled={deactivating} className="h-11 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300">
+              <button type="button" onClick={() => setDeactivateRow(null)} disabled={deactivating} className="h-9 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300">
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={deactivating || !deactivateReason.trim()}
-                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-red-600 text-sm font-semibold text-white hover:bg-red-500 disabled:cursor-not-allowed disabled:bg-slate-500"
+                className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-red-600 text-sm font-semibold text-white hover:bg-red-500 disabled:cursor-not-allowed disabled:bg-slate-500"
               >
                 {deactivating && <Loader2 className="h-4 w-4 animate-spin" />} Deactivate
               </button>

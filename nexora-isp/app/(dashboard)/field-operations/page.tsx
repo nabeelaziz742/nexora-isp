@@ -1111,7 +1111,7 @@ export default function FieldOperationsPage() {
                 <button
                   type="button"
                   onClick={() => setShowCreate(false)}
-                  className="h-10 border border-[#202938] px-4 text-xs text-slate-400"
+                  className="h-9 rounded-lg border border-[#202938] px-4 text-xs text-slate-400"
                 >
                   Cancel
                 </button>
@@ -1119,7 +1119,7 @@ export default function FieldOperationsPage() {
                 <button
                   type="submit"
                   disabled={creating || !technicianId}
-                  className="flex h-10 items-center gap-2 bg-blue-600 px-4 text-xs font-medium text-white disabled:opacity-50"
+                  className="flex h-9 items-center gap-2 rounded-lg bg-blue-600 px-4 text-xs font-medium text-white disabled:opacity-50"
                 >
                   {creating ? (
                     <Loader2 className="h-4 w-4 animate-spin" />

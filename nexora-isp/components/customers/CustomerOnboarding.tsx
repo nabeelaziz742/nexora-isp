@@ -518,7 +518,7 @@ export default function CustomerOnboarding() {
             </div>
           )}
           <button type="submit" disabled={submitting}
-            className="mt-5 flex h-11 w-full items-center justify-center gap-2 bg-green-600 text-[12px] font-semibold text-white transition-colors hover:bg-green-500 disabled:cursor-not-allowed disabled:opacity-50">
+            className="mt-5 flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-green-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-green-500 disabled:cursor-not-allowed disabled:opacity-50">
             {submitting ? <LoadingSpinner size="xs" tone="white" /> : <Check className="size-4" />}
             {submitting ? "Activating..." : "Activate Service"}
           </button>

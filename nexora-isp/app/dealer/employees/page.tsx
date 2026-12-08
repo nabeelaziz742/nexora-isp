@@ -380,11 +380,11 @@ export default function DealerEmployeesPage() {
           </p>
           <div className="mt-4 flex gap-2">
             <button type="button" onClick={() => setAdding(false)}
-              className="h-11 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300 sm:flex-none sm:px-5">
+              className="h-9 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300 sm:flex-none sm:px-4">
               Cancel
             </button>
             <button type="submit" disabled={!canAdd}
-              className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-500 sm:flex-none sm:px-5">
+              className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-500 sm:flex-none sm:px-4">
               {saving === "new" ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />} Add Employee
             </button>
           </div>
@@ -543,11 +543,11 @@ export default function DealerEmployeesPage() {
             />
             <div className="mt-5 flex gap-2">
               <button type="button" onClick={() => setEditing(null)}
-                className="h-11 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300">Cancel</button>
+                className="h-9 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300">Cancel</button>
               <button
                 type="submit"
                 disabled={!editForm.first_name.trim() || saving === `edit-${editing.id}`}
-                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-500"
+                className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-500"
               >
                 {saving === `edit-${editing.id}` && <Loader2 className="h-4 w-4 animate-spin" />} Save Changes
               </button>
@@ -566,9 +566,9 @@ export default function DealerEmployeesPage() {
               placeholder="At least 8 characters" className={inputClass} />
             <div className="mt-4 flex gap-2">
               <button type="button" onClick={() => setPasswordFor(null)}
-                className="h-11 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300">Cancel</button>
+                className="h-9 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300">Cancel</button>
               <button type="submit" disabled={newPassword.length < 8 || saving.startsWith("password-")}
-                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-500">
+                className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-500">
                 {saving.startsWith("password-") && <Loader2 className="h-4 w-4 animate-spin" />} Save Password
               </button>
             </div>

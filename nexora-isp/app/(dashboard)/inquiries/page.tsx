@@ -974,7 +974,7 @@ export default function InquiriesPage() {
                 <button
                   type="submit"
                   disabled={formSubmitting}
-                  className="rounded-lg bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 transition"
+                  className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 transition"
                 >
                   {formSubmitting ? "Creating..." : "Save Inquiry"}
                 </button>
@@ -1085,7 +1085,7 @@ export default function InquiriesPage() {
                 <button
                   type="submit"
                   disabled={formSubmitting}
-                  className="rounded-lg bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 transition"
+                  className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 transition"
                 >
                   {formSubmitting ? "Saving..." : "Save Assessment"}
                 </button>
@@ -1192,7 +1192,7 @@ export default function InquiriesPage() {
                 <button
                   type="submit"
                   disabled={formSubmitting || !!formSuccess}
-                  className="rounded-lg bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 transition"
+                  className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 transition"
                 >
                   {formSubmitting ? "Converting..." : "Confirm & Activate"}
                 </button>
@@ -1276,7 +1276,7 @@ export default function InquiriesPage() {
                 <button
                   type="submit"
                   disabled={formSubmitting}
-                  className="rounded-lg bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 transition"
+                  className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 transition"
                 >
                   {formSubmitting ? "Updating..." : "Update Status"}
                 </button>

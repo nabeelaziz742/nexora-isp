@@ -224,17 +224,17 @@ export default function RecoveryAllocationsPage() {
         <div className="flex flex-wrap items-center gap-3">
           <button
             onClick={loadAllocations}
-            className="flex h-10 items-center gap-2 rounded-lg border border-slate-700 bg-slate-900/60 px-4 text-sm font-medium text-slate-300 transition hover:bg-slate-800"
+            className="flex h-9 items-center gap-2 rounded-lg border border-slate-700 bg-slate-900/60 px-3.5 text-xs font-medium text-slate-300 transition hover:bg-slate-800"
           >
-            <RefreshCw className="h-4 w-4" />
+            <RefreshCw className="h-3.5 w-3.5" />
             Refresh
           </button>
 
           <Link
             href="/defaulters"
-            className="flex h-10 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-medium text-white transition hover:bg-blue-500 shadow-lg shadow-blue-500/20"
+            className="flex h-9 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white transition hover:bg-blue-500 shadow-lg shadow-blue-500/20"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-3.5 w-3.5" />
             New Allocation
           </Link>
         </div>
