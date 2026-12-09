@@ -11,7 +11,8 @@ ARG NEXT_PUBLIC_API_BASE_URL=/api/v1
 ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL \
     NEXT_TELEMETRY_DISABLED=1 \
     NODE_OPTIONS=--max-old-space-size=1536
-RUN sed -i 's#const nextConfig: NextConfig = {#const nextConfig: NextConfig = {\n  output: "standalone",#' next.config.ts \
+RUN grep -q 'output: "standalone"' next.config.ts \
+    || sed -i 's#const nextConfig: NextConfig = {#const nextConfig: NextConfig = {\n  output: "standalone",#' next.config.ts \
     && grep -q 'output: "standalone"' next.config.ts \
     && npm run build
 
