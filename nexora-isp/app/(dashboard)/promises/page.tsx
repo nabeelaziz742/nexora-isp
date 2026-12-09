@@ -18,12 +18,51 @@ import EmptyState from "@/components/ui/EmptyState";
 import ErrorState from "@/components/ui/ErrorState";
 import Pagination from "@/components/ui/Pagination";
 import Skeleton from "@/components/ui/Skeleton";
+import { ApiError } from "@/services/api-error";
 import {
   promisesService,
   type PromiseStatus,
+  type PromiseSummaryCounts,
   type PromiseToPayItem,
 } from "@/services/promises.service";
-import { customersService, type CustomerListItem } from "@/services/customers.service";
+import {
+  customersService,
+  type CustomerListItem,
+  type CustomerServiceAccount,
+} from "@/services/customers.service";
+
+const FIELD_LABELS: Record<string, string> = {
+  customer_id: "Subscriber",
+  service_account_id: "Service Connection",
+  invoice_id: "Invoice",
+  promised_amount: "Promised Amount",
+  promise_date: "Promise Inception Date",
+  deadline: "Payment Deadline",
+  notes: "Notes",
+  status: "Status",
+};
+
+function formatPromiseApiError(err: unknown, fallback: string): string {
+  if (err instanceof ApiError && err.payload && typeof err.payload === "object") {
+    const payload = err.payload as Record<string, unknown>;
+    if (typeof payload.detail === "string" && payload.detail.trim()) {
+      return payload.detail;
+    }
+    const messages: string[] = [];
+    for (const [key, val] of Object.entries(payload)) {
+      const label = FIELD_LABELS[key] ?? key.replaceAll("_", " ");
+      if (Array.isArray(val) && val.length > 0) {
+        messages.push(`${label}: ${String(val[0])}`);
+      } else if (typeof val === "string" && val.trim()) {
+        messages.push(`${label}: ${val}`);
+      }
+    }
+    if (messages.length > 0) {
+      return messages.join(" ");
+    }
+  }
+  return err instanceof Error ? err.message : fallback;
+}
 
 const STATUS_CONFIG: Record<
   PromiseStatus,
@@ -68,12 +107,15 @@ export default function PromisesPage() {
   const [error, setError] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
+  const [summaryCounts, setSummaryCounts] = useState<PromiseSummaryCounts | null>(null);
   const pageSize = 25;
 
   // Modals & Action States
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showTransitionModal, setShowTransitionModal] = useState(false);
   const [selectedPromise, setSelectedPromise] = useState<PromiseToPayItem | null>(null);
+  const [customerServices, setCustomerServices] = useState<CustomerServiceAccount[]>([]);
+  const [loadingServices, setLoadingServices] = useState(false);
   const [formSubmitting, setFormSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -135,6 +177,7 @@ export default function PromisesPage() {
       });
       setPromises(data.results);
       setTotalCount(data.count);
+      setSummaryCounts(data.summary ?? null);
       setCurrentPage(page);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to load promises.");
@@ -155,22 +198,65 @@ export default function PromisesPage() {
 
   // Stats
   const stats = useMemo(() => {
+    if (summaryCounts) {
+      return {
+        total: summaryCounts.total,
+        active: summaryCounts.active,
+        fulfilled: summaryCounts.fulfilled,
+        brokenOrExpired: summaryCounts.broken_or_expired,
+      };
+    }
     const total = totalCount;
     const active = promises.filter((p) => p.status === "ACTIVE" || p.status === "PENDING").length;
     const fulfilled = promises.filter((p) => p.status === "FULFILLED").length;
     const brokenOrExpired = promises.filter((p) => p.status === "BROKEN" || p.status === "EXPIRED").length;
     return { total, active, fulfilled, brokenOrExpired };
-  }, [promises, totalCount]);
+  }, [promises, totalCount, summaryCounts]);
+
+  const handleCustomerSelect = async (customerId: string) => {
+    setFormError(null);
+    setNewPromise((prev) => ({
+      ...prev,
+      customer_id: customerId,
+      service_account_id: "",
+    }));
+    setCustomerServices([]);
+    if (!customerId) return;
+
+    setLoadingServices(true);
+    try {
+      const detail = await customersService.getCustomer(customerId);
+      const services = detail.service_accounts ?? [];
+      setCustomerServices(services);
+      const activeSvc = services.find((svc) => svc.status === "ACTIVE") ?? services[0];
+      setNewPromise((prev) => ({
+        ...prev,
+        service_account_id: activeSvc ? activeSvc.id : "",
+      }));
+    } catch {
+      setCustomerServices([]);
+    } finally {
+      setLoadingServices(false);
+    }
+  };
 
   // Create Promise Submit
   const handleCreatePromise = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!newPromise.customer_id) {
+      setFormError("Subscriber: Please select a subscriber.");
+      return;
+    }
+    if (!newPromise.service_account_id) {
+      setFormError("Service Connection: Selected subscriber has no active service connection selected.");
+      return;
+    }
     setFormSubmitting(true);
     setFormError(null);
     try {
       await promisesService.createPromise({
         customer_id: newPromise.customer_id,
-        service_account_id: newPromise.service_account_id || undefined as unknown as string,
+        service_account_id: newPromise.service_account_id,
         invoice_id: newPromise.invoice_id || undefined,
         promised_amount: Number(newPromise.promised_amount) || 0,
         promise_date: newPromise.promise_date,
@@ -179,9 +265,20 @@ export default function PromisesPage() {
         status: newPromise.status,
       });
       setShowCreateModal(false);
-      void fetchPromises(1);
+      setNewPromise({
+        customer_id: "",
+        service_account_id: "",
+        invoice_id: "",
+        promised_amount: "",
+        promise_date: new Date().toISOString().split("T")[0],
+        deadline: new Date(Date.now() + 5 * 86400000).toISOString().split("T")[0],
+        notes: "",
+        status: "ACTIVE",
+      });
+      setCustomerServices([]);
+      await fetchPromises(1);
     } catch (err: unknown) {
-      setFormError(err instanceof Error ? err.message : "Failed to create promise to pay.");
+      setFormError(formatPromiseApiError(err, "Failed to create promise to pay."));
     } finally {
       setFormSubmitting(false);
     }
@@ -200,9 +297,9 @@ export default function PromisesPage() {
         notes: transitionForm.notes,
       });
       setShowTransitionModal(false);
-      void fetchPromises(currentPage);
+      await fetchPromises(currentPage);
     } catch (err: unknown) {
-      setFormError(err instanceof Error ? err.message : "Failed to transition status.");
+      setFormError(formatPromiseApiError(err, "Failed to transition status."));
     } finally {
       setFormSubmitting(false);
     }
@@ -474,10 +571,7 @@ export default function PromisesPage() {
                   required
                   value={newPromise.customer_id}
                   onChange={(e) => {
-                    setNewPromise({
-                      ...newPromise,
-                      customer_id: e.target.value,
-                    });
+                    void handleCustomerSelect(e.target.value);
                   }}
                   className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
                 >
@@ -489,6 +583,38 @@ export default function PromisesPage() {
                   ))}
                 </select>
               </div>
+
+              {newPromise.customer_id && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    Service Connection <span className="text-rose-400">*</span>
+                  </label>
+                  {loadingServices ? (
+                    <div className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-400">
+                      Loading service connections...
+                    </div>
+                  ) : customerServices.length === 0 ? (
+                    <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
+                      No service connections found for this subscriber.
+                    </div>
+                  ) : (
+                    <select
+                      required
+                      value={newPromise.service_account_id}
+                      onChange={(e) =>
+                        setNewPromise({ ...newPromise, service_account_id: e.target.value })
+                      }
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                    >
+                      {customerServices.map((svc) => (
+                        <option key={svc.id} value={svc.id}>
+                          {svc.service_number} ({svc.internet_package.name} — {svc.status})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1">

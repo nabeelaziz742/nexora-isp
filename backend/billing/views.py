@@ -450,22 +450,56 @@ class PromiseToPayListCreateView(APIView):
             )
 
         qs = qs.order_by("-created_at")
+        base_qs = PromiseToPay.objects.for_organization(request.organization)
+        summary = {
+            "total": base_qs.count(),
+            "active": base_qs.filter(
+                status__in=[PromiseToPay.Status.ACTIVE, PromiseToPay.Status.PENDING]
+            ).count(),
+            "fulfilled": base_qs.filter(status=PromiseToPay.Status.FULFILLED).count(),
+            "broken_or_expired": base_qs.filter(
+                status__in=[PromiseToPay.Status.BROKEN, PromiseToPay.Status.EXPIRED]
+            ).count(),
+        }
         paginator = StandardResultsSetPagination()
         page = paginator.paginate_queryset(qs, request)
         if page is not None:
             serializer = PromiseToPaySerializer(page, many=True)
-            return paginator.get_paginated_response(serializer.data)
+            response = paginator.get_paginated_response(serializer.data)
+            response.data["summary"] = summary
+            return response
         return Response(PromiseToPaySerializer(qs, many=True).data)
 
     def post(self, request):
         serializer = PromiseToPayCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        validated = dict(serializer.validated_data)
+
+        if not validated.get("service_account_id"):
+            from customers.models import ServiceAccount
+
+            accounts = list(
+                ServiceAccount.objects.for_organization(request.organization)
+                .filter(customer_id=validated["customer_id"])
+                .order_by("created_at")[:2]
+            )
+            if not accounts:
+                return Response(
+                    {"service_account_id": ["No service account found for the selected subscriber."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if len(accounts) > 1:
+                return Response(
+                    {"service_account_id": ["Subscriber has multiple service connections. Please select one."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            validated["service_account_id"] = accounts[0].id
 
         try:
             promise = create_promise_to_pay(
                 organization=request.organization,
                 actor=request.user,
-                **serializer.validated_data,
+                **validated,
             )
         except BillingDomainError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)

@@ -335,7 +335,7 @@ class PromiseToPaySerializer(serializers.ModelSerializer):
 
 class PromiseToPayCreateSerializer(serializers.Serializer):
     customer_id = serializers.UUIDField()
-    service_account_id = serializers.UUIDField()
+    service_account_id = serializers.UUIDField(required=False, allow_null=True)
     invoice_id = serializers.UUIDField(required=False, allow_null=True)
     promised_amount = serializers.DecimalField(
         max_digits=12,
