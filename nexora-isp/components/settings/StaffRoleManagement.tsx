@@ -235,7 +235,7 @@ export default function StaffRoleManagement() {
                 setShowForm(false);
                 setForm(initialForm);
               }}
-              className="h-10 border border-slate-700 px-4 text-xs text-slate-300 transition hover:bg-slate-900"
+              className="h-9 rounded-lg border border-slate-700 px-4 text-xs text-slate-300 transition hover:bg-slate-900"
             >
               Cancel
             </button>
@@ -243,7 +243,7 @@ export default function StaffRoleManagement() {
             <button
               disabled={creating}
               type="submit"
-              className="inline-flex h-10 items-center gap-2 bg-blue-600 px-4 text-xs font-medium text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-2 rounded-lg bg-blue-600 px-4 text-xs font-medium text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {creating ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

@@ -18,8 +18,9 @@ from customers.dealer_customers import (
     DealerCustomerImportTemplateView,
     DealerCustomerImportView,
     DealerCustomerLedgerView,
+    DealerCustomerReactivateView,
 )
-from customers.dealer_expenses import DealerExpenseView
+from customers.dealer_expenses import DealerExpenseReviewView, DealerExpenseView
 from customers.dealer_sms import (
     DealerSmsBroadcastView,
     DealerSmsCancelView,
@@ -44,7 +45,9 @@ from customers.dealer_portal import (
     DealerCollectPaymentView,
     DealerCompanyInfoView,
     DealerComplaintListCreateView,
+    DealerComplaintManageView,
     DealerCustomerListView,
+    DealerCustomerRequestManageView,
     DealerCustomerRequestView,
     DealerEmployeeJumpView,
     DealerPackageListView,
@@ -61,6 +64,7 @@ urlpatterns = [
     path("customers/export/", DealerCustomerExportView.as_view(), name="dealer-portal-customers-export"),
     path("customers/<uuid:customer_id>/", DealerCustomerDetailEditView.as_view(), name="dealer-portal-customer-detail"),
     path("customers/<uuid:customer_id>/deactivate/", DealerCustomerDeactivateView.as_view(), name="dealer-portal-customer-deactivate"),
+    path("customers/<uuid:customer_id>/reactivate/", DealerCustomerReactivateView.as_view(), name="dealer-portal-customer-reactivate"),
     path("customers/<uuid:customer_id>/ledger/", DealerCustomerLedgerView.as_view(), name="dealer-portal-customer-ledger"),
     path("import/template/", DealerCustomerImportTemplateView.as_view(), name="dealer-portal-import-template"),
     path("import/preview/", DealerCustomerImportPreviewView.as_view(), name="dealer-portal-import-preview"),
@@ -70,7 +74,9 @@ urlpatterns = [
     path("services/<uuid:service_id>/recharge/", DealerRechargeView.as_view(), name="dealer-portal-recharge"),
     path("payments/<uuid:payment_id>/reverse/", DealerPaymentReverseView.as_view(), name="dealer-portal-payment-reverse"),
     path("requests/", DealerCustomerRequestView.as_view(), name="dealer-portal-requests"),
+    path("requests/<uuid:inquiry_id>/", DealerCustomerRequestManageView.as_view(), name="dealer-portal-request-manage"),
     path("complaints/", DealerComplaintListCreateView.as_view(), name="dealer-portal-complaints"),
+    path("complaints/<uuid:complaint_id>/manage/", DealerComplaintManageView.as_view(), name="dealer-portal-complaint-manage"),
     path("collections/", DealerCollectionsView.as_view(), name="dealer-portal-collections"),
     path("areas/", DealerAreaListCreateView.as_view(), name="dealer-portal-areas"),
     path("areas/<uuid:area_id>/", DealerAreaDetailView.as_view(), name="dealer-portal-area-detail"),
@@ -108,4 +114,5 @@ urlpatterns = [
     path("company-info/", DealerCompanyInfoView.as_view(), name="dealer-portal-company-info"),
     path("about/", DealerAboutView.as_view(), name="dealer-portal-about"),
     path("expenses/", DealerExpenseView.as_view(), name="dealer-portal-expenses"),
+    path("expenses/<uuid:expense_id>/review/", DealerExpenseReviewView.as_view(), name="dealer-portal-expense-review"),
 ]

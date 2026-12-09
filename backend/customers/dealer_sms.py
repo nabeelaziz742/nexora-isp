@@ -8,7 +8,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
 
 from communications.models import CommunicationProvider, CommunicationQueue
-from customers.dealer_portal import DealerPortalView, _dealer_services
+from customers.dealer_portal import DealerPortalView, _dealer_services, is_owner_or_admin_impersonation
 from customers.models import Customer, DealerSmsTemplate, ServiceAccount
 from customers.suspension_services import calculate_service_outstanding
 from tenancy.services import record_audit_log
@@ -291,7 +291,11 @@ class DealerSmsSendView(DealerPortalView):
                 "gateway_connected": provider is not None,
             },
         )
-        can_cancel = request.dealer_employee is None or request.dealer_employee.can_cancel_sms
+        can_cancel = (
+            is_owner_or_admin_impersonation(request)
+            or request.dealer_employee is None
+            or request.dealer_employee.can_cancel_sms
+        )
         return Response(
             {
                 "queued": 1,
@@ -396,7 +400,7 @@ class DealerSmsLogView(DealerPortalView):
     required_rights = ("can_view_sms_log",)
 
     def get(self, request):
-        employee = request.dealer_employee
+        employee = None if is_owner_or_admin_impersonation(request) else request.dealer_employee
         qs = (
             CommunicationQueue.objects.filter(
                 organization=request.organization,
@@ -431,7 +435,7 @@ class DealerSmsCancelView(DealerPortalView):
             organization=request.organization,
             dealer=request.dealer,
         ).select_related("customer", "dealer_template")
-        employee = request.dealer_employee
+        employee = None if is_owner_or_admin_impersonation(request) else request.dealer_employee
         if employee is not None and not employee.can_view_all_customers:
             qs = qs.filter(customer__assigned_dealer_employee=employee)
         item = qs.first()

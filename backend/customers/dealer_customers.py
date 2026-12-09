@@ -7,12 +7,12 @@ from django.db import transaction
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import serializers, status
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
 from billing.models import Invoice, Payment
-from customers.dealer_portal import DealerPortalView, _dealer_services, _service_row, _service_user_id
+from customers.dealer_portal import DealerPortalView, _dealer_services, _service_row, _service_user_id, is_owner_or_admin_impersonation
 from customers.import_services import (
     CustomerImportError,
     build_import_template,
@@ -29,13 +29,13 @@ from customers.models import (
     ServiceAccount,
     ServiceSuspensionLog,
 )
-from customers.suspension_services import execute_service_suspension
+from customers.suspension_services import execute_service_restoration, execute_service_suspension
 from tenancy.services import record_audit_log
 
 
 def _get_dealer_customer(request, customer_id) -> Customer:
     qs = Customer.objects.for_organization(request.organization).filter(dealer=request.dealer)
-    employee = getattr(request, "dealer_employee", None)
+    employee = None if is_owner_or_admin_impersonation(request) else getattr(request, "dealer_employee", None)
     if employee is not None and not employee.can_view_all_customers:
         qs = qs.filter(assigned_dealer_employee=employee)
     customer = (
@@ -398,6 +398,75 @@ class DealerCustomerDeactivateView(DealerPortalView):
         refreshed = _dealer_services(request).filter(customer=customer).order_by("service_number")
         return Response({
             "detail": "Customer connection deactivated.",
+            "services": [_service_row(svc, today) for svc in refreshed],
+        })
+
+
+class ReactivateCustomerSerializer(serializers.Serializer):
+    reason = serializers.CharField(
+        max_length=500,
+        required=False,
+        allow_blank=True,
+        default="Reactivated by ISP administrator",
+    )
+
+
+class DealerCustomerReactivateView(DealerPortalView):
+    """Impersonated ISP owner/admin can reactivate a suspended customer connection."""
+
+    @transaction.atomic
+    def post(self, request, customer_id):
+        if not is_owner_or_admin_impersonation(request):
+            raise PermissionDenied("Only the ISP owner or admin can reactivate suspended connections.")
+
+        customer = _get_dealer_customer(request, customer_id)
+        serializer = ReactivateCustomerSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        reason = serializer.validated_data["reason"].strip() or "Reactivated by ISP administrator"
+
+        services = list(
+            ServiceAccount.objects.for_organization(request.organization)
+            .filter(customer=customer)
+            .select_related("internet_package", "customer")
+        )
+        restorable = [
+            svc
+            for svc in services
+            if svc.status.startswith("SUSPENDED")
+            or svc.status in {
+                ServiceAccount.Status.GRACE_PERIOD,
+                ServiceAccount.Status.SUSPENSION_PENDING,
+            }
+        ]
+        if not restorable:
+            raise ValidationError({"detail": "This customer does not have a suspended connection."})
+
+        for svc in restorable:
+            execute_service_restoration(
+                service_account=svc,
+                trigger_type=ServiceSuspensionLog.TriggerType.MANUAL_STAFF,
+                reason=f"ISP owner/admin reactivation ({request.dealer.dealer_code}): {reason}",
+                actor=request.user,
+                force=True,
+            )
+
+        record_audit_log(
+            organization=request.organization,
+            actor=request.user,
+            action="DEALER_CUSTOMER_REACTIVATED",
+            resource_type="Customer",
+            resource_id=str(customer.id),
+            metadata={
+                "dealer_code": request.dealer.dealer_code,
+                "customer_number": customer.customer_number,
+                "reason": reason,
+            },
+        )
+
+        today = timezone.localdate()
+        refreshed = _dealer_services(request).filter(customer=customer).order_by("service_number")
+        return Response({
+            "detail": "Customer connection reactivated.",
             "services": [_service_row(svc, today) for svc in refreshed],
         })
 

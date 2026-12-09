@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import DealerCustomersList from "@/components/dealers/DealerCustomersList";
-import { useDealerMe } from "@/components/dealers/DealerMeContext";
+import { isFullDealerAccess, useDealerMe } from "@/components/dealers/DealerMeContext";
 import { handoverText } from "@/components/dealers/EmployeeCashList";
 import { payoutHint } from "@/components/dealers/payout";
 import { ApiError } from "@/services/api-error";
@@ -85,7 +85,7 @@ export default function DealerHomePage() {
     void loadSummary();
   }, [loadSummary]);
 
-  if (!me.rights.can_view_dashboard) {
+  if (!isFullDealerAccess(me) && !me.rights.can_view_dashboard) {
     return (
       <div className="rounded-xl border border-[#1C2431] bg-[#0D1117] p-6">
         <p className="text-sm text-slate-400">Assalam o Alaikum,</p>

@@ -24,6 +24,7 @@ import {
   type StockMovement,
   inventoryService,
 } from "@/services/inventory.service";
+import Pagination from "@/components/ui/Pagination";
 import Skeleton from "@/components/ui/Skeleton";
 
 function formatDate(value: string) {
@@ -43,6 +44,9 @@ export default function InventoryPage() {
   const [itemCategory, setItemCategory] = useState<string>("ALL");
   const [itemSearch, setItemSearch] = useState<string>("");
   const [lowStockOnly, setLowStockOnly] = useState<boolean>(false);
+  const [itemsPage, setItemsPage] = useState(1);
+  const [itemsTotalCount, setItemsTotalCount] = useState(0);
+  const pageSize = 25;
 
   // Serialized Devices State
   const [devices, setDevices] = useState<InventoryDevice[]>([]);
@@ -53,6 +57,8 @@ export default function InventoryPage() {
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [movementsLoading, setMovementsLoading] = useState(false);
   const [movementSearch] = useState<string>("");
+  const [movementsPage, setMovementsPage] = useState(1);
+  const [movementsTotalCount, setMovementsTotalCount] = useState(0);
 
   // Modals State
   const [showCreateItemModal, setShowCreateItemModal] = useState(false);
@@ -87,21 +93,26 @@ export default function InventoryPage() {
   const [returnCondition, setReturnCondition] = useState<ReturnCondition>("GOOD");
 
   // Load Inventory Items
-  const loadItems = useCallback(async () => {
+  const loadItems = useCallback(async (page = itemsPage) => {
     setItemsLoading(true);
     try {
       const res = await inventoryService.getItems({
         category: itemCategory !== "ALL" ? itemCategory : undefined,
         search: itemSearch || undefined,
         low_stock: lowStockOnly || undefined,
+        page,
+        page_size: pageSize,
       });
       setItems(res.results || []);
-    } catch (err: any) {
-      setNotification({ type: "error", message: err?.message || "Failed to load inventory items." });
+      setItemsTotalCount(res.count || 0);
+      setItemsPage(res.current_page || page);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to load inventory items.";
+      setNotification({ type: "error", message });
     } finally {
       setItemsLoading(false);
     }
-  }, [itemCategory, itemSearch, lowStockOnly]);
+  }, [itemCategory, itemSearch, lowStockOnly, itemsPage, pageSize]);
 
   // Load Devices & Assignments
   const loadDevices = useCallback(async () => {
@@ -113,37 +124,44 @@ export default function InventoryPage() {
       ]);
       setDevices(devList || []);
       setAssignments(assignList || []);
-    } catch (err: any) {
-      setNotification({ type: "error", message: err?.message || "Failed to load devices." });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to load devices.";
+      setNotification({ type: "error", message });
     } finally {
       setDevicesLoading(false);
     }
   }, []);
 
   // Load Movements
-  const loadMovements = useCallback(async () => {
+  const loadMovements = useCallback(async (page = movementsPage) => {
     setMovementsLoading(true);
     try {
       const res = await inventoryService.getMovements({
         search: movementSearch || undefined,
+        page,
+        page_size: pageSize,
       });
       setMovements(res.results || []);
-    } catch (err: any) {
-      setNotification({ type: "error", message: err?.message || "Failed to load stock movements." });
+      setMovementsTotalCount(res.count || 0);
+      setMovementsPage(res.current_page || page);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to load stock movements.";
+      setNotification({ type: "error", message });
     } finally {
       setMovementsLoading(false);
     }
-  }, [movementSearch]);
+  }, [movementSearch, movementsPage, pageSize]);
 
   useEffect(() => {
-    if (activeTab === "items") loadItems();
-    else if (activeTab === "devices") loadDevices();
-    else if (activeTab === "movements") loadMovements();
-  }, [activeTab, loadItems, loadDevices, loadMovements]);
+    if (activeTab === "items") void loadItems(1);
+    else if (activeTab === "devices") void loadDevices();
+    else if (activeTab === "movements") void loadMovements(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, itemCategory, itemSearch, lowStockOnly, movementSearch]);
 
   // Metrics
   const itemMetrics = useMemo(() => {
-    const totalItems = items.length;
+    const totalItems = itemsTotalCount;
     const lowStockCount = items.filter((i) => i.is_low_stock).length;
     const totalStockValue = items.reduce(
       (sum, i) => sum + parseFloat(i.quantity_on_hand || "0") * parseFloat(i.unit_cost_price || "0"),
@@ -151,7 +169,7 @@ export default function InventoryPage() {
     );
     const damagedUnits = items.reduce((sum, i) => sum + parseFloat(i.quantity_damaged || "0"), 0);
     return { totalItems, lowStockCount, totalStockValue, damagedUnits };
-  }, [items]);
+  }, [items, itemsTotalCount]);
 
   // Handle Item Creation
   const handleCreateItem = async (e: React.FormEvent) => {
@@ -312,7 +330,7 @@ export default function InventoryPage() {
 
         <div className="flex flex-wrap items-center gap-2.5">
           <button
-            onClick={() => (activeTab === "items" ? loadItems() : activeTab === "devices" ? loadDevices() : loadMovements())}
+            onClick={() => (activeTab === "items" ? void loadItems(itemsPage) : activeTab === "devices" ? void loadDevices() : void loadMovements(movementsPage))}
             className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-700 transition"
           >
             <RefreshCw className="h-3.5 w-3.5" />
@@ -361,7 +379,7 @@ export default function InventoryPage() {
           }`}
         >
           <Box className="h-4 w-4" />
-          Item Catalog & Stock ({items.length})
+          Item Catalog & Stock ({itemsTotalCount})
         </button>
 
         <button
@@ -579,6 +597,15 @@ export default function InventoryPage() {
               </div>
             )}
           </div>
+
+          <Pagination
+            currentPage={itemsPage}
+            totalCount={itemsTotalCount}
+            pageSize={pageSize}
+            onPageChange={(page) => void loadItems(page)}
+            loading={itemsLoading}
+            itemLabel="items"
+          />
         </div>
       )}
 
@@ -751,6 +778,15 @@ export default function InventoryPage() {
               </div>
             )}
           </div>
+
+          <Pagination
+            currentPage={movementsPage}
+            totalCount={movementsTotalCount}
+            pageSize={pageSize}
+            onPageChange={(page) => void loadMovements(page)}
+            loading={movementsLoading}
+            itemLabel="movements"
+          />
         </div>
       )}
 
@@ -862,7 +898,7 @@ export default function InventoryPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+                  className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
                 >
                   Create SKU
                 </button>
@@ -930,7 +966,7 @@ export default function InventoryPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+                  className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
                 >
                   Confirm Restock
                 </button>
@@ -987,7 +1023,7 @@ export default function InventoryPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+                  className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
                 >
                   Save Adjustment
                 </button>
@@ -1045,7 +1081,7 @@ export default function InventoryPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-lg bg-rose-600 px-5 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                  className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
                 >
                   Transfer to Damaged
                 </button>
@@ -1092,7 +1128,7 @@ export default function InventoryPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-lg bg-amber-600 px-5 py-2 text-xs font-semibold text-white hover:bg-amber-500 disabled:opacity-50"
+                  className="rounded-lg bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-500 disabled:opacity-50"
                 >
                   Confirm Disposal
                 </button>
@@ -1150,7 +1186,7 @@ export default function InventoryPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-lg bg-rose-600 px-5 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                  className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
                 >
                   Confirm Return
                 </button>

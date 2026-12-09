@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2, MessageSquareText, Pencil, Plus, Power, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { useDealerMe } from "@/components/dealers/DealerMeContext";
+import { isFullDealerAccess, useDealerMe } from "@/components/dealers/DealerMeContext";
 import { ApiError } from "@/services/api-error";
 import { dealerPortalService, type DealerSmsTemplate } from "@/services/dealer-portal.service";
 
@@ -15,7 +15,7 @@ const PLACEHOLDERS = ["{name}", "{phone}", "{package}", "{amount}", "{expiry}", 
 
 export default function DealerSmsTemplatesPage() {
   const me = useDealerMe();
-  const allowed = me.is_dealer || me.rights.can_manage_sms_templates;
+  const allowed = isFullDealerAccess(me) || me.rights.can_manage_sms_templates;
 
   const [rows, setRows] = useState<DealerSmsTemplate[]>([]);
   const [loading, setLoading] = useState(true);
@@ -109,9 +109,9 @@ export default function DealerSmsTemplatesPage() {
         <button
           type="button"
           onClick={openAdd}
-          className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 text-sm font-semibold text-white hover:bg-blue-500"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white hover:bg-blue-500"
         >
-          <Plus className="h-4 w-4" /> New Template
+          <Plus className="h-3.5 w-3.5" /> New Template
         </button>
       </div>
 
@@ -214,13 +214,13 @@ export default function DealerSmsTemplatesPage() {
               ))}
             </div>
             <div className="mt-5 flex gap-2">
-              <button type="button" onClick={() => setModalOpen(false)} disabled={saving} className="h-10 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300">
+              <button type="button" onClick={() => setModalOpen(false)} disabled={saving} className="h-9 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300">
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving || !name.trim() || !body.trim()}
-                className="flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-600"
+                className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-600"
               >
                 {saving && <Loader2 className="h-4 w-4 animate-spin" />}
                 Save Template

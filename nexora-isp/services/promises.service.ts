@@ -1,4 +1,9 @@
-import { apiRequest, normalizeList, type ListResponse } from "@/services/api-client";
+import {
+  apiRequest,
+  normalizeList,
+  type ListResponse,
+  type PaginatedResponse,
+} from "@/services/api-client";
 
 export type PromiseStatus =
   | "PENDING"
@@ -44,22 +49,59 @@ export interface PromiseCreatePayload {
   status?: PromiseStatus;
 }
 
+export interface PaginatedPromiseResult {
+  results: PromiseToPayItem[];
+  count: number;
+  next: string | null;
+  previous: string | null;
+}
+
+export interface GetPromisesParams {
+  customer_id?: string;
+  service_account_id?: string;
+  status?: string;
+  search?: string;
+  page?: number;
+  page_size?: number;
+}
+
 export const promisesService = {
-  async getPromises(params?: {
-    customer_id?: string;
-    service_account_id?: string;
-    status?: string;
-    search?: string;
-  }): Promise<PromiseToPayItem[]> {
+  async getPromises(params?: GetPromisesParams): Promise<PromiseToPayItem[]> {
     const query = new URLSearchParams();
     if (params?.customer_id) query.set("customer_id", params.customer_id);
     if (params?.service_account_id) query.set("service_account_id", params.service_account_id);
     if (params?.status) query.set("status", params.status);
     if (params?.search) query.set("search", params.search);
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.page_size) query.set("page_size", String(params.page_size));
 
     const qs = query.toString();
     const res = await apiRequest<ListResponse<PromiseToPayItem>>(`/billing/promises/${qs ? `?${qs}` : ""}`);
     return normalizeList<PromiseToPayItem>(res);
+  },
+
+  async getPromisesPaginated(params?: GetPromisesParams): Promise<PaginatedPromiseResult> {
+    const query = new URLSearchParams();
+    if (params?.customer_id) query.set("customer_id", params.customer_id);
+    if (params?.service_account_id) query.set("service_account_id", params.service_account_id);
+    if (params?.status) query.set("status", params.status);
+    if (params?.search) query.set("search", params.search);
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.page_size) query.set("page_size", String(params.page_size));
+
+    const qs = query.toString();
+    const res = await apiRequest<ListResponse<PromiseToPayItem>>(`/billing/promises/${qs ? `?${qs}` : ""}`);
+    if (typeof res === "object" && res !== null && "results" in res) {
+      const paginated = res as PaginatedResponse<PromiseToPayItem>;
+      return {
+        results: paginated.results ?? [],
+        count: paginated.count ?? 0,
+        next: paginated.next ?? null,
+        previous: paginated.previous ?? null,
+      };
+    }
+    const list = Array.isArray(res) ? res : [];
+    return { results: list, count: list.length, next: null, previous: null };
   },
 
   getPromise(id: string) {

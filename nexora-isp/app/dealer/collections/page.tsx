@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2, RotateCcw, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { useDealerMe } from "@/components/dealers/DealerMeContext";
+import { isFullDealerAccess, useDealerMe } from "@/components/dealers/DealerMeContext";
 import { ApiError } from "@/services/api-error";
 import { dealerPortalService, type DealerCollectionRow, type DealerCollections } from "@/services/dealer-portal.service";
 
@@ -50,7 +50,7 @@ export default function DealerCollectionsPage() {
     void load(month);
   }, [month, load]);
 
-  const showAllCollections = me.is_dealer || me.rights.can_view_all_collections || data?.can_view_all_collections;
+  const showAllCollections = isFullDealerAccess(me) || me.rights.can_view_all_collections || data?.can_view_all_collections;
 
   async function handleReverse(event: React.FormEvent) {
     event.preventDefault();
@@ -79,7 +79,7 @@ export default function DealerCollectionsPage() {
         <div>
           <h1 className="text-xl font-bold text-white">Collections</h1>
           <p className="text-sm text-slate-400">
-            {me.is_dealer
+            {isFullDealerAccess(me)
               ? "Payments from your customers, who collected them, and your commission."
               : showAllCollections
                 ? "All dealer customer payments collected this month."
@@ -221,14 +221,14 @@ export default function DealerCollectionsPage() {
                 type="button"
                 onClick={() => setReverseRow(null)}
                 disabled={reversing}
-                className="h-10 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300"
+                className="h-9 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={reversing || !reverseReason.trim()}
-                className="flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-red-600 text-sm font-semibold text-white hover:bg-red-500 disabled:cursor-not-allowed disabled:bg-slate-600"
+                className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-red-600 text-sm font-semibold text-white hover:bg-red-500 disabled:cursor-not-allowed disabled:bg-slate-600"
               >
                 {reversing && <Loader2 className="h-4 w-4 animate-spin" />}
                 Confirm Reverse

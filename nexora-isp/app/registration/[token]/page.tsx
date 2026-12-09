@@ -341,7 +341,7 @@ export default function RegistrationStatusPage() {
               <button
                 onClick={submitReceipt}
                 disabled={!file || uploading}
-                className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                className="mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               >
                 {uploading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

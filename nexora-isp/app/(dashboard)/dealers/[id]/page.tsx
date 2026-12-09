@@ -6,20 +6,26 @@ import Link from "next/link";
 import {
   ArrowLeft,
   Building2,
+  Loader2,
+  LogIn,
   Pencil,
   Percent,
   Power,
   RefreshCw,
 } from "lucide-react";
+import { toast } from "sonner";
 
 import DealerFormModal from "@/components/dealers/DealerFormModal";
 import DealerPortalAccess from "@/components/dealers/DealerPortalAccess";
 import { payTermsText, payoutHint, slabText } from "@/components/dealers/payout";
 import EmployeeCashList from "@/components/dealers/EmployeeCashList";
+import { ApiError } from "@/services/api-error";
+import { getCurrentSession } from "@/services/auth.service";
 import { dealerPortalService } from "@/services/dealer-portal.service";
 import Skeleton from "@/components/ui/Skeleton";
 import ErrorState from "@/components/ui/ErrorState";
 import { dealersService, type Dealer360Data } from "@/services/dealers.service";
+import { pushJumpSession } from "@/services/jump-session";
 
 export default function Dealer360Page() {
   const params = useParams();
@@ -32,6 +38,48 @@ export default function Dealer360Page() {
   const [error, setError] = useState<string | null>(null);
   const [toggling, setToggling] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [jumping, setJumping] = useState(false);
+  const [canJump, setCanJump] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function resolveJumpAccess() {
+      try {
+        const storedEffective = window.localStorage.getItem("nexora_effective_role");
+        const storedRole = window.localStorage.getItem("nexora_role");
+        const known = storedEffective || storedRole || "";
+        if (known === "OWNER" || known === "ADMIN") {
+          if (active) setCanJump(true);
+          return;
+        }
+        const session = await getCurrentSession();
+        const roleToCheck = session.effective_role ?? session.role;
+        if (active) setCanJump(roleToCheck === "OWNER" || roleToCheck === "ADMIN");
+      } catch {
+        if (active) setCanJump(false);
+      }
+    }
+    void resolveJumpAccess();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleJump = async () => {
+    if (!data) return;
+    setJumping(true);
+    try {
+      const res = await dealerPortalService.jumpIntoDealer(dealerId);
+      pushJumpSession(res, {
+        returnTo: `/dealers/${dealerId}`,
+        viewerLabel: `Viewing as ${data.dealer.name} (Dealer)`,
+      });
+      window.location.href = "/dealer";
+    } catch (err: unknown) {
+      toast.error(err instanceof ApiError ? err.message : "Could not open dealer portal.");
+      setJumping(false);
+    }
+  };
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -142,6 +190,24 @@ export default function Dealer360Page() {
             <Pencil className="h-3.5 w-3.5" /> Edit Dealer
           </button>
           <DealerPortalAccess dealerId={dealerId} />
+          {canJump && (
+            <button
+              type="button"
+              onClick={() => void handleJump()}
+              disabled={jumping || dealer.status !== "ACTIVE" || !dealer.has_portal_login}
+              title={
+                dealer.status !== "ACTIVE"
+                  ? "Dealer must be active to jump"
+                  : !dealer.has_portal_login
+                    ? "Enable portal login first"
+                    : "Open this dealer's portal with full access"
+              }
+              className="inline-flex items-center gap-2 rounded-lg border border-blue-500/40 bg-blue-600/15 px-3.5 py-2 text-xs font-semibold text-blue-300 transition hover:bg-blue-600/25 disabled:cursor-not-allowed disabled:border-slate-700 disabled:bg-slate-800 disabled:text-slate-500"
+            >
+              {jumping ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <LogIn className="h-3.5 w-3.5" />}
+              Jump to Portal
+            </button>
+          )}
           <button
             onClick={handleToggleStatus}
             disabled={toggling}

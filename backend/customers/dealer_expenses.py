@@ -14,7 +14,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from customers.dealer_portal import DealerPortalView
+from customers.dealer_portal import DealerPortalView, is_owner_or_admin_impersonation
 from customers.models import DealerEmployeeExpense
 from tenancy.permissions import IsOrganizationAdminOrOwner
 from tenancy.services import record_audit_log
@@ -111,7 +111,7 @@ class ExpenseReviewSerializer(serializers.Serializer):
 class DealerExpenseView(DealerPortalView):
     def get(self, request):
         expenses = _expenses(request.organization).filter(dealer=request.dealer)
-        if request.dealer_employee is not None:
+        if not is_owner_or_admin_impersonation(request) and request.dealer_employee is not None:
             expenses = expenses.filter(employee=request.dealer_employee)
         return Response({"results": [expense_row(expense) for expense in expenses[:LIST_LIMIT]]})
 
@@ -140,6 +140,29 @@ class DealerExpenseView(DealerPortalView):
             metadata={"dealer_code": request.dealer.dealer_code, "amount": str(expense.amount)},
         )
         return Response(expense_row(_expenses(request.organization).get(pk=expense.pk)), status=status.HTTP_201_CREATED)
+
+
+class DealerExpenseReviewView(DealerPortalView):
+    """Impersonated ISP owner/admin can approve or reject dealer employee expenses right inside the portal."""
+
+    def post(self, request, expense_id):
+        if not is_owner_or_admin_impersonation(request):
+            raise PermissionDenied("Only the ISP owner or admin can review expense requests.")
+
+        expense_obj = _expenses(request.organization).filter(id=expense_id, dealer=request.dealer).first()
+        if expense_obj is None:
+            raise NotFound("Expense request was not found for this dealer.")
+
+        serializer = ExpenseReviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        expense = review_expense(
+            organization=request.organization,
+            expense_id=expense_obj.id,
+            actor=request.user,
+            approve=serializer.validated_data["decision"] == "APPROVE",
+            note=serializer.validated_data["note"],
+        )
+        return Response(expense_row(expense))
 
 
 # ---------------------------------------------------------------------------

@@ -16,6 +16,7 @@ import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import Pagination from "@/components/ui/Pagination";
 import { billingService } from "@/services/billing.service";
 import {
   customersService,
@@ -66,6 +67,9 @@ export default function CollectionsPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const pageSize = 25;
 
   // Filters
   const [search, setSearch] = useState("");
@@ -98,25 +102,33 @@ export default function CollectionsPage() {
   const [submittingCollection, setSubmittingCollection] = useState(false);
 
   // Load Payments
-  const loadPayments = useCallback(async () => {
+  const loadPayments = useCallback(async (page = currentPage) => {
     try {
       setError("");
-      const res = await billingService.getPayments({
+      const res = await billingService.getPaymentsPaginated({
         payment_method: methodFilter,
         search: search.trim() || undefined,
+        page,
+        page_size: pageSize,
       });
-      setPayments(res);
+      setPayments(res.results);
+      setTotalCount(res.count);
+      setCurrentPage(page);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load collections.");
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [methodFilter, search]);
+  }, [methodFilter, search, currentPage, pageSize]);
 
   useEffect(() => {
-    void loadPayments();
-  }, [loadPayments]);
+    const timeoutId = window.setTimeout(() => {
+      void loadPayments(1);
+    }, search ? 300 : 0);
+    return () => window.clearTimeout(timeoutId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [methodFilter, search]);
 
   const filteredPayments = useMemo(() => {
     return payments.filter((p) => {
@@ -185,7 +197,7 @@ export default function CollectionsPage() {
     setIsNewCollectionOpen(true);
     if (customersList.length === 0) {
       try {
-        const res = await customersService.getCustomers();
+        const res = await customersService.getCustomers({ page_size: 100 });
         setCustomersList(res);
       } catch {
         toast.error("Failed to load customers.");
@@ -298,7 +310,7 @@ export default function CollectionsPage() {
             type="button"
             onClick={() => {
               setRefreshing(true);
-              void loadPayments();
+              void loadPayments(currentPage);
             }}
             disabled={refreshing}
             className="flex h-9 items-center gap-1.5 border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text-muted)] hover:bg-white/[0.04] hover:text-white"
@@ -328,7 +340,7 @@ export default function CollectionsPage() {
             {formatMoney(totalCollectedActive)}
           </p>
           <span className="text-[10px] text-[var(--text-muted)]">
-            {payments.filter((p) => !p.is_reversed).length} recorded payments
+            {totalCount.toLocaleString()} total payments
           </span>
         </div>
 
@@ -537,6 +549,15 @@ export default function CollectionsPage() {
           </div>
         )}
       </div>
+
+      <Pagination
+        currentPage={currentPage}
+        totalCount={totalCount}
+        pageSize={pageSize}
+        onPageChange={(page) => void loadPayments(page)}
+        loading={loading || refreshing}
+        itemLabel="payments"
+      />
 
       {/* Printable Receipt Modal */}
       {isReceiptModalOpen && (

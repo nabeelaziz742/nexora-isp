@@ -11,6 +11,10 @@ export function useDealerMe(): DealerMe {
   return useContext(DealerMeContext) ?? { is_dealer: true, name: "", rights: ALL_DEALER_RIGHTS };
 }
 
+export function isFullDealerAccess(me: DealerMe): boolean {
+  return Boolean(me.is_dealer || me.is_owner_impersonation);
+}
+
 export function canSeeCustomers(rights: DealerRights) {
   return (
     rights.can_view_customers ||

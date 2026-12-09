@@ -5,6 +5,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from accounts.api.serializers import TenantLoginSerializer
+from tenancy.permissions import get_effective_role
 from tenancy.services import record_audit_log
 
 
@@ -71,6 +72,7 @@ class CurrentSessionAPIView(APIView):
                     "code": organization.code,
                 },
                 "role": request.organization_role,
+                "effective_role": get_effective_role(request),
                 "impersonated_by": impersonated_by,
                 "impersonated_by_name": impersonated_by_name,
                 "jump_kind": jump_kind,

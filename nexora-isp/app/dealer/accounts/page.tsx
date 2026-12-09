@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 
-import { useDealerMe } from "@/components/dealers/DealerMeContext";
+import { isFullDealerAccess, useDealerMe } from "@/components/dealers/DealerMeContext";
 import { ApiError } from "@/services/api-error";
 import { dealerPortalService, type DealerAccountsOverview } from "@/services/dealer-portal.service";
 
@@ -17,7 +17,7 @@ function currentMonth() {
 
 export default function DealerAccountsPage() {
   const me = useDealerMe();
-  const allowed = me.is_dealer || me.rights.can_view_accounts;
+  const allowed = isFullDealerAccess(me) || me.rights.can_view_accounts;
   const [month, setMonth] = useState(currentMonth);
   const [data, setData] = useState<DealerAccountsOverview | null>(null);
   const [loading, setLoading] = useState(true);

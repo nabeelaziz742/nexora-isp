@@ -117,7 +117,7 @@ export default function ReportCatalog({
               </div>
             </div>
 
-            <button className="mt-4 flex w-full items-center justify-center gap-2 bg-blue-600 px-4 py-2.5 text-xs font-medium text-white transition hover:bg-blue-500">
+            <button className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-blue-500">
               <Download className="h-3.5 w-3.5" />
               Generate Report
             </button>

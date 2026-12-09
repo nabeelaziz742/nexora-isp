@@ -237,7 +237,7 @@ export default function PublicApplyPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-3 font-semibold hover:bg-blue-500 disabled:opacity-60 md:col-span-2"
+            className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold hover:bg-blue-500 disabled:opacity-60 md:col-span-2"
           >
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
             Submit Request

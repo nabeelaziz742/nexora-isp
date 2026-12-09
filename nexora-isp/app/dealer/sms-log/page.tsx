@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, Ban, Loader2, Megaphone, Send, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { useDealerMe } from "@/components/dealers/DealerMeContext";
+import { isFullDealerAccess, useDealerMe } from "@/components/dealers/DealerMeContext";
 import { ApiError } from "@/services/api-error";
 import {
   dealerPortalService,
@@ -25,9 +25,10 @@ function smsStatusClass(status: string) {
 
 export default function DealerSmsLogPage() {
   const me = useDealerMe();
-  const canViewLog = me.is_dealer || me.rights.can_view_sms_log;
-  const canSend = me.is_dealer || me.rights.can_send_sms;
-  const canBroadcast = me.is_dealer || me.rights.can_broadcast_sms;
+  const fullAccess = isFullDealerAccess(me);
+  const canViewLog = fullAccess || me.rights.can_view_sms_log;
+  const canSend = fullAccess || me.rights.can_send_sms;
+  const canBroadcast = fullAccess || me.rights.can_broadcast_sms;
   const allowed = canViewLog || canSend || canBroadcast;
 
   const [banner, setBanner] = useState("");
@@ -163,9 +164,9 @@ export default function DealerSmsLogPage() {
               type="button"
               onClick={openSendModal}
               disabled={customers.length === 0}
-              className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-600"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-600"
             >
-              <Send className="h-4 w-4" /> Send SMS
+              <Send className="h-3.5 w-3.5" /> Send SMS
             </button>
           )}
           {canBroadcast && (
@@ -173,9 +174,9 @@ export default function DealerSmsLogPage() {
               type="button"
               onClick={openBroadcastModal}
               disabled={customers.length === 0}
-              className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-blue-500/40 bg-blue-600/15 px-3.5 text-sm font-semibold text-blue-300 hover:bg-blue-600/25 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-blue-500/40 bg-blue-600/15 px-4 text-xs font-semibold text-blue-300 hover:bg-blue-600/25 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Megaphone className="h-4 w-4" /> Broadcast
+              <Megaphone className="h-3.5 w-3.5" /> Broadcast
             </button>
           )}
         </div>
@@ -317,13 +318,13 @@ export default function DealerSmsLogPage() {
               />
             </label>
             <div className="mt-5 flex gap-2">
-              <button type="button" onClick={() => setSendOpen(false)} disabled={sending} className="h-10 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300">
+              <button type="button" onClick={() => setSendOpen(false)} disabled={sending} className="h-9 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300">
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={sending || (!sendMessage.trim() && !sendTemplateId)}
-                className="flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-600"
+                className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-600"
               >
                 {sending && <Loader2 className="h-4 w-4 animate-spin" />}
                 Queue SMS
@@ -388,13 +389,13 @@ export default function DealerSmsLogPage() {
               />
             </label>
             <div className="mt-5 flex gap-2">
-              <button type="button" onClick={() => setBroadcastOpen(false)} disabled={broadcasting} className="h-10 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300">
+              <button type="button" onClick={() => setBroadcastOpen(false)} disabled={broadcasting} className="h-9 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300">
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={broadcasting || (!broadcastMessage.trim() && !broadcastTemplateId)}
-                className="flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-600"
+                className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-600"
               >
                 {broadcasting && <Loader2 className="h-4 w-4 animate-spin" />}
                 Queue Broadcast

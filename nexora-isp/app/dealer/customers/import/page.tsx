@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { useDealerMe } from "@/components/dealers/DealerMeContext";
+import { isFullDealerAccess, useDealerMe } from "@/components/dealers/DealerMeContext";
 import type { ImportBatch, ImportPreview } from "@/services/customer-import.service";
 import { dealerPortalService } from "@/services/dealer-portal.service";
 
@@ -42,7 +42,7 @@ function formatDateTime(value: string) {
 
 export default function DealerCustomerImportPage() {
   const me = useDealerMe();
-  const canImport = me.is_dealer || me.rights.can_import_customers;
+  const canImport = isFullDealerAccess(me) || me.rights.can_import_customers;
 
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
@@ -174,7 +174,7 @@ export default function DealerCustomerImportPage() {
             type="button"
             onClick={downloadTemplate}
             disabled={downloading}
-            className="mt-4 flex h-10 items-center gap-1.5 rounded-lg border border-[#263142] bg-[#070A0F] px-3.5 text-xs font-semibold text-white hover:border-blue-500 disabled:opacity-50"
+            className="mt-4 flex h-9 items-center gap-1.5 rounded-lg border border-[#263142] bg-[#070A0F] px-3.5 text-xs font-semibold text-white hover:border-blue-500 disabled:opacity-50"
           >
             {downloading ? <Loader2 className="size-3.5 animate-spin" /> : <Download className="size-3.5" />}
             Download Template (.xlsx)
@@ -196,7 +196,7 @@ export default function DealerCustomerImportPage() {
               type="button"
               onClick={checkFile}
               disabled={!file || checking}
-              className="flex h-10 items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-500"
+              className="flex h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-500"
             >
               {checking ? <Loader2 className="size-3.5 animate-spin" /> : <FileSpreadsheet className="size-3.5" />}
               Check File
@@ -279,7 +279,7 @@ export default function DealerCustomerImportPage() {
               type="button"
               onClick={runImport}
               disabled={importing || !preview.valid_count}
-              className="flex h-10 items-center gap-1.5 rounded-lg bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-slate-500"
+              className="flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-slate-500"
             >
               {importing ? <Loader2 className="size-3.5 animate-spin" /> : <Upload className="size-3.5" />}
               Import {preview.valid_count} Customer{preview.valid_count === 1 ? "" : "s"}

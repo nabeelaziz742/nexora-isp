@@ -108,6 +108,20 @@ class TenantLoginSerializer(serializers.Serializer):
         )
         refresh["role"] = membership.role
 
+        from tenancy.models import StaffProfile
+        if membership.role == OrganizationMembership.Role.OWNER:
+            effective_role = StaffProfile.Role.OWNER
+        elif membership.role == OrganizationMembership.Role.DEALER:
+            effective_role = OrganizationMembership.Role.DEALER
+        else:
+            profile = StaffProfile.objects.filter(membership=membership).first()
+            if profile and profile.role:
+                effective_role = profile.role
+            elif membership.role == OrganizationMembership.Role.TECHNICIAN:
+                effective_role = StaffProfile.Role.TECHNICIAN
+            else:
+                effective_role = StaffProfile.Role.STAFF
+
         self.user = user
         self.membership = membership
 
@@ -126,6 +140,7 @@ class TenantLoginSerializer(serializers.Serializer):
                 "code": membership.organization.code,
             },
             "role": membership.role,
+            "effective_role": effective_role,
         }
 
 
@@ -199,6 +214,10 @@ class TenantTokenRefreshSerializer(serializers.Serializer):
         new_refresh["organization_code"] = membership.organization.code
         new_refresh["role"] = effective_role
 
+        for claim in ("impersonated_by", "impersonated_by_name", "jump_kind"):
+            if refresh_token.payload.get(claim):
+                new_refresh[claim] = refresh_token.payload[claim]
+
         self.user = membership.user
         self.membership = membership
         self.effective_role = effective_role
@@ -207,6 +226,7 @@ class TenantTokenRefreshSerializer(serializers.Serializer):
             "access": str(new_refresh.access_token),
             "refresh": str(new_refresh),
             "role": effective_role,
+            "effective_role": effective_role,
             "organization": {
                 "id": str(membership.organization.id),
                 "name": membership.organization.name,

@@ -285,7 +285,7 @@ export default function TemplateForm({
               type="button"
               disabled={loading}
               onClick={onSave}
-              className="rounded-md bg-green-500 px-5 py-2 text-sm font-medium text-black transition hover:bg-green-400 disabled:cursor-not-allowed disabled:opacity-60"
+              className="rounded-md bg-green-500 px-4 py-2 text-sm font-medium text-black transition hover:bg-green-400 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading ? "Saving..." : saveLabel}
             </button>

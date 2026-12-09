@@ -20,12 +20,16 @@ import {
   posService,
   type PosSale,
 } from "@/services/pos.service";
+import Pagination from "@/components/ui/Pagination";
 import Skeleton from "@/components/ui/Skeleton";
 
 export default function PosSalesRegisterPage() {
   const [sales, setSales] = useState<PosSale[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const pageSize = 25;
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [paymentMethodFilter, setPaymentMethodFilter] = useState<string>("ALL");
@@ -39,7 +43,7 @@ export default function PosSalesRegisterPage() {
   const [cancelling, setCancelling] = useState(false);
   const [notification, setNotification] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
-  const loadSales = async (showSpinner = true) => {
+  const loadSales = async (page = currentPage, showSpinner = true) => {
     if (showSpinner) setLoading(true);
     setRefreshing(true);
     try {
@@ -49,10 +53,15 @@ export default function PosSalesRegisterPage() {
         start_date: startDate || undefined,
         end_date: endDate || undefined,
         search: searchQuery || undefined,
+        page,
+        page_size: pageSize,
       });
       setSales(res.results || []);
-    } catch (err: any) {
-      setNotification({ type: "error", message: err?.message || "Failed to load sales register." });
+      setTotalCount(res.count || 0);
+      setCurrentPage(res.current_page || page);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to load sales register.";
+      setNotification({ type: "error", message: msg });
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -60,7 +69,7 @@ export default function PosSalesRegisterPage() {
   };
 
   useEffect(() => {
-    loadSales();
+    void loadSales(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- search text is applied on submit/Enter, not on every keystroke
   }, [statusFilter, paymentMethodFilter]);
 
@@ -86,7 +95,7 @@ export default function PosSalesRegisterPage() {
       });
       setCancelModalSale(null);
       setCancellationReason("");
-      loadSales(false);
+      void loadSales(currentPage, false);
     } catch (err: any) {
       setNotification({ type: "error", message: err?.message || "Failed to cancel sale." });
     } finally {
@@ -119,7 +128,7 @@ export default function PosSalesRegisterPage() {
 
         <div className="flex flex-wrap items-center gap-3">
           <button
-            onClick={() => loadSales(false)}
+            onClick={() => void loadSales(currentPage, false)}
             disabled={refreshing}
             className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/80 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700 transition"
           >
@@ -178,8 +187,10 @@ export default function PosSalesRegisterPage() {
               <Receipt className="h-4 w-4" />
             </div>
           </div>
-          <p className="mt-2 text-2xl font-bold text-slate-100">{metrics.count}</p>
-          <p className="mt-1 text-xs text-slate-500">Successful counter checkout receipts</p>
+          <p className="mt-2 text-2xl font-bold text-slate-100">{totalCount.toLocaleString()}</p>
+          <p className="mt-1 text-xs text-slate-500">
+            Total sales ({metrics.count} completed on this page)
+          </p>
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
@@ -203,7 +214,7 @@ export default function PosSalesRegisterPage() {
             placeholder="Search by sale #, customer name, phone, or reference..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && loadSales(false)}
+            onKeyDown={(e) => e.key === "Enter" && void loadSales(1, false)}
             className="w-full rounded-lg border border-slate-700 bg-slate-800/80 py-2 pl-9 pr-4 text-xs text-slate-100 placeholder-slate-400 focus:border-emerald-500 focus:outline-none"
           />
         </div>
@@ -340,6 +351,15 @@ export default function PosSalesRegisterPage() {
           </div>
         )}
       </div>
+
+      <Pagination
+        currentPage={currentPage}
+        totalCount={totalCount}
+        pageSize={pageSize}
+        onPageChange={(page) => void loadSales(page, true)}
+        loading={loading || refreshing}
+        itemLabel="sales"
+      />
 
       {/* ========================================================================= */}
       {/* REPRINT RECEIPT MODAL */}
@@ -510,7 +530,7 @@ export default function PosSalesRegisterPage() {
                 <button
                   type="submit"
                   disabled={cancelling || !cancellationReason.trim()}
-                  className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-5 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
                 >
                   {cancelling && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
                   Confirm Void & Reversal

@@ -1,4 +1,10 @@
-import { apiBlob, apiRequest, normalizeList, type ListResponse } from "@/services/api-client";
+import {
+  apiBlob,
+  apiRequest,
+  normalizeList,
+  type ListResponse,
+  type PaginatedResponse,
+} from "@/services/api-client";
 
 import type {
   BadDebtRecoveryPayload,
@@ -22,14 +28,28 @@ import type {
   ServiceRechargeResult,
 } from "@/types/billing";
 
+export interface PaginatedInvoiceResult {
+  results: Invoice[];
+  count: number;
+  next: string | null;
+  previous: string | null;
+}
+
+export interface PaginatedPaymentResult {
+  results: Payment[];
+  count: number;
+  next: string | null;
+  previous: string | null;
+}
+
 function buildQuery(
-  values: Record<string, string | undefined>,
+  values: Record<string, string | number | undefined>,
 ): string {
   const params = new URLSearchParams();
 
   Object.entries(values).forEach(([key, value]) => {
-    if (value) {
-      params.set(key, value);
+    if (value !== undefined && value !== "") {
+      params.set(key, String(value));
     }
   });
 
@@ -56,12 +76,44 @@ export const billingService = {
       service_account_id:
         filters.service_account_id,
       customer_id: filters.customer_id,
+      page: filters.page,
+      page_size: filters.page_size,
     });
 
     const res = await apiRequest<ListResponse<Invoice>>(
       `/billing/invoices/${query}`,
     );
     return normalizeList<Invoice>(res);
+  },
+
+  async getInvoicesPaginated(
+    filters: InvoiceFilters = {},
+  ): Promise<PaginatedInvoiceResult> {
+    const query = buildQuery({
+      status: filters.status,
+      search: filters.search,
+      billing_period: filters.billing_period,
+      due_state: filters.due_state,
+      service_account_id: filters.service_account_id,
+      customer_id: filters.customer_id,
+      page: filters.page,
+      page_size: filters.page_size,
+    });
+
+    const res = await apiRequest<ListResponse<Invoice>>(
+      `/billing/invoices/${query}`,
+    );
+    if (typeof res === "object" && res !== null && "results" in res) {
+      const paginated = res as PaginatedResponse<Invoice>;
+      return {
+        results: paginated.results ?? [],
+        count: paginated.count ?? 0,
+        next: paginated.next ?? null,
+        previous: paginated.previous ?? null,
+      };
+    }
+    const list = Array.isArray(res) ? res : [];
+    return { results: list, count: list.length, next: null, previous: null };
   },
 
   getInvoice(
@@ -191,12 +243,42 @@ export const billingService = {
       service_account_id:
         filters.service_account_id,
       customer_id: filters.customer_id,
+      page: filters.page,
+      page_size: filters.page_size,
     });
 
     const res = await apiRequest<ListResponse<Payment>>(
       `/billing/payments/${query}`,
     );
     return normalizeList<Payment>(res);
+  },
+
+  async getPaymentsPaginated(
+    filters: PaymentFilters = {},
+  ): Promise<PaginatedPaymentResult> {
+    const query = buildQuery({
+      search: filters.search,
+      payment_method: filters.payment_method,
+      service_account_id: filters.service_account_id,
+      customer_id: filters.customer_id,
+      page: filters.page,
+      page_size: filters.page_size,
+    });
+
+    const res = await apiRequest<ListResponse<Payment>>(
+      `/billing/payments/${query}`,
+    );
+    if (typeof res === "object" && res !== null && "results" in res) {
+      const paginated = res as PaginatedResponse<Payment>;
+      return {
+        results: paginated.results ?? [],
+        count: paginated.count ?? 0,
+        next: paginated.next ?? null,
+        previous: paginated.previous ?? null,
+      };
+    }
+    const list = Array.isArray(res) ? res : [];
+    return { results: list, count: list.length, next: null, previous: null };
   },
 
   recordInvoicePayment(

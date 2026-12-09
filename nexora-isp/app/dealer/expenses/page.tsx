@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Bike, Loader2, Plus, Receipt, Utensils, X } from "lucide-react";
+import { Bike, Check, Loader2, Plus, Receipt, Utensils, X } from "lucide-react";
 import { toast } from "sonner";
 
 import ExpenseStatusBadge, { pkr, shortDate } from "@/components/dealers/ExpenseStatusBadge";
-import { useDealerMe } from "@/components/dealers/DealerMeContext";
+import { isFullDealerAccess, useDealerMe } from "@/components/dealers/DealerMeContext";
 import { ApiError } from "@/services/api-error";
 import { dealerPortalService, type DealerExpense, type ExpenseCategory } from "@/services/dealer-portal.service";
 
@@ -27,12 +27,15 @@ const emptyForm = () => ({ category: "BIKE" as ExpenseCategory, amount: "", spen
 
 export default function DealerExpensesPage() {
   const me = useDealerMe();
+  const fullAccess = isFullDealerAccess(me);
+  const canReview = Boolean(me.is_owner_impersonation);
   const [rows, setRows] = useState<DealerExpense[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
+  const [reviewingId, setReviewingId] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -70,18 +73,43 @@ export default function DealerExpensesPage() {
     }
   }
 
+  async function decide(row: DealerExpense, decision: "APPROVE" | "REJECT") {
+    let note = "";
+    if (decision === "APPROVE") {
+      if (!window.confirm(`Approve ${pkr(row.amount)} for ${row.employee_name}? It will come off their cash in hand.`)) {
+        return;
+      }
+    } else {
+      const reason = window.prompt(`Reject ${pkr(row.amount)} for ${row.employee_name}? Reason (optional):`, "");
+      if (reason === null) return;
+      note = reason;
+    }
+    setReviewingId(row.id);
+    try {
+      const updated = await dealerPortalService.reviewPortalExpense(row.id, decision, note);
+      setRows((current) => current.map((r) => (r.id === updated.id ? updated : r)));
+      toast.success(decision === "APPROVE" ? "Expense approved." : "Expense rejected.");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Unable to review expense.");
+    } finally {
+      setReviewingId("");
+    }
+  }
+
   return (
     <>
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-white">Expenses</h1>
           <p className="text-sm text-slate-400">
-            {me.is_dealer
-              ? "Money your employees spent on the job. The ISP approves or rejects each request."
-              : "Spent money on the job? Send a request. If the ISP approves it, it comes off your cash in hand."}
+            {canReview
+              ? "Review and manage dealer employee expense requests."
+              : fullAccess
+                ? "Money your employees spent on the job. The ISP approves or rejects each request."
+                : "Spent money on the job? Send a request. If the ISP approves it, it comes off your cash in hand."}
           </p>
         </div>
-        {!me.is_dealer && !adding && (
+        {!fullAccess && !adding && (
           <button
             onClick={() => setAdding(true)}
             className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-500"
@@ -153,7 +181,7 @@ export default function DealerExpensesPage() {
           <button
             type="submit"
             disabled={!canSend}
-            className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
+            className="mt-4 flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {saving && <Loader2 className="h-4 w-4 animate-spin" />}
             Send to ISP
@@ -177,16 +205,39 @@ export default function DealerExpensesPage() {
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-slate-200">
                     {row.category_label}
-                    {me.is_dealer && <span className="text-slate-500"> · {row.employee_name}</span>}
+                    {fullAccess && <span className="text-slate-500"> · {row.employee_name}</span>}
                   </p>
                   <p className="text-xs text-slate-500">
                     {shortDate(row.spent_on)}
                     {row.description && ` · ${row.description}`}
                   </p>
                 </div>
-                <div className="shrink-0 text-right">
-                  <p className="text-sm font-bold text-white">{pkr(row.amount)}</p>
-                  <ExpenseStatusBadge status={row.status} />
+                <div className="flex shrink-0 items-center gap-2 text-right">
+                  <div>
+                    <p className="text-sm font-bold text-white">{pkr(row.amount)}</p>
+                    <ExpenseStatusBadge status={row.status} />
+                  </div>
+                  {canReview && row.status === "PENDING" && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void decide(row, "REJECT")}
+                        disabled={reviewingId === row.id}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 text-xs font-semibold text-red-400 hover:bg-red-500/20 disabled:opacity-40"
+                      >
+                        <X className="h-3.5 w-3.5" /> Reject
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void decide(row, "APPROVE")}
+                        disabled={reviewingId === row.id}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-40"
+                      >
+                        {reviewingId === row.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                        Approve
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
               {row.status !== "PENDING" && (

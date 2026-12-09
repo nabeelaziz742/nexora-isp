@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Ban, FileSpreadsheet, Loader2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { useDealerMe } from "@/components/dealers/DealerMeContext";
+import { isFullDealerAccess, useDealerMe } from "@/components/dealers/DealerMeContext";
 import { ApiError } from "@/services/api-error";
 import { dealerPortalService, type DealerJournalResponse, type DealerJournalRow } from "@/services/dealer-portal.service";
 
@@ -28,8 +28,9 @@ const inputClass =
 
 export default function DealerJournalPage() {
   const me = useDealerMe();
-  const canView = me.is_dealer || me.rights.can_view_journal || me.rights.can_add_journal_entries;
-  const canAdd = me.is_dealer || me.rights.can_add_journal_entries;
+  const fullAccess = isFullDealerAccess(me);
+  const canView = fullAccess || me.rights.can_view_journal || me.rights.can_add_journal_entries;
+  const canAdd = fullAccess || me.rights.can_add_journal_entries;
 
   const [month, setMonth] = useState(currentMonth);
   const [kindFilter, setKindFilter] = useState<"" | "INCOME" | "EXPENSE">("");
@@ -330,13 +331,13 @@ export default function DealerJournalPage() {
               />
             </label>
             <div className="mt-5 flex gap-2">
-              <button type="button" onClick={() => setAddOpen(false)} disabled={saving} className="h-10 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300">
+              <button type="button" onClick={() => setAddOpen(false)} disabled={saving} className="h-9 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300">
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving || !amount || Number(amount) <= 0 || !description.trim()}
-                className="flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-600"
+                className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-600"
               >
                 {saving && <Loader2 className="h-4 w-4 animate-spin" />}
                 Save Entry
@@ -375,13 +376,13 @@ export default function DealerJournalPage() {
               />
             </label>
             <div className="mt-5 flex gap-2">
-              <button type="button" onClick={() => setVoidRow(null)} disabled={voiding} className="h-10 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300">
+              <button type="button" onClick={() => setVoidRow(null)} disabled={voiding} className="h-9 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300">
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={voiding || !voidReason.trim()}
-                className="flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-red-600 text-sm font-semibold text-white hover:bg-red-500 disabled:cursor-not-allowed disabled:bg-slate-600"
+                className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-red-600 text-sm font-semibold text-white hover:bg-red-500 disabled:cursor-not-allowed disabled:bg-slate-600"
               >
                 {voiding && <Loader2 className="h-4 w-4 animate-spin" />}
                 Confirm Void

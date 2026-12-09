@@ -858,7 +858,7 @@ export default function SuspensionsManagementPage() {
               <button
                 type="submit"
                 disabled={isSavingPolicy}
-                className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-amber-900/20 hover:bg-amber-500 disabled:opacity-50 transition-all"
+                className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-amber-900/20 hover:bg-amber-500 disabled:opacity-50 transition-all"
               >
                 {isSavingPolicy ? (
                   <LoaderCircle className="h-4 w-4 animate-spin" />

@@ -97,7 +97,7 @@ export default function SignupPage() {
 
           <button
             disabled={loading}
-            className="md:col-span-2 flex h-12 items-center justify-center rounded-lg bg-blue-600 font-medium hover:bg-blue-700 disabled:opacity-50"
+            className="md:col-span-2 flex h-10 items-center justify-center rounded-lg bg-blue-600 px-4 text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
           >
             {loading ? (
               <Loader2 className="h-5 w-5 animate-spin" />

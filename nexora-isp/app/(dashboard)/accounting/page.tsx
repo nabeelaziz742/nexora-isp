@@ -2036,7 +2036,7 @@ function NewJournalEntryModal({
             <button
               type="submit"
               disabled={submitting || !isBalanced}
-              className={`rounded-xl px-5 py-2 text-xs font-semibold text-white shadow transition-all ${
+              className={`rounded-lg px-4 py-2 text-xs font-semibold text-white shadow transition-all ${
                 isBalanced
                   ? "bg-indigo-600 hover:bg-indigo-500 shadow-indigo-600/30"
                   : "bg-slate-800 cursor-not-allowed text-slate-500 opacity-60"
