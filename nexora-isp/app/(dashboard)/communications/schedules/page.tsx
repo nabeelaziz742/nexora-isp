@@ -78,7 +78,6 @@ export default function CommunicationSchedulesPage() {
 
         <Link
           href="/communications/schedules/create"
-          className="flex items-center gap-2 bg-green-500 px-5 py-2 text-sm font-medium text-black hover:bg-green-400"
           className="flex items-center gap-2 rounded-lg bg-green-500 px-4 py-2 text-sm font-medium text-black hover:bg-green-400"
         >
           <Plus className="h-4 w-4" />
