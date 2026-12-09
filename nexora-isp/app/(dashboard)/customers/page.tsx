@@ -25,7 +25,6 @@ import {
   type CustomerListItem,
   type CustomerServiceStatus,
   type InternetPackage,
-  type PaginatedCustomerResult,
 } from "@/services/customers.service";
 import { geoService, type City, type Area } from "@/services/geo.service";
 
