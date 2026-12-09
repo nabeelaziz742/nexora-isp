@@ -1577,6 +1577,190 @@ class DealerPortalTests(TestCase):
         self.assertEqual(ledger_res.data["customer"]["customer_name"], "Ahmed Ali")
         self.assertEqual(ledger_res.data["customer"]["user_id"], "ahmed_pppoe_01")
 
+    def test_owner_and_admin_jump_full_access_and_regular_dealer_boundaries(self):
+        from rest_framework_simplejwt.tokens import AccessToken
+        from customers.models import Customer, DealerEmployeeExpense
+
+        self.grant()
+
+        # Create an ADMIN staff user.
+        admin_user = User.objects.create_user(
+            username="admin@alpha.test", email="admin@alpha.test", password="AdminPass!2345",
+        )
+        admin_membership = OrganizationMembership.objects.create(
+            organization=self.org, user=admin_user, role=OrganizationMembership.Role.STAFF, is_active=True,
+        )
+        admin_profile = get_or_create_staff_profile(admin_membership)
+        admin_profile.role = StaffProfile.Role.ADMIN
+        admin_profile.save()
+
+        # Login as ADMIN: exposes effective_role == ADMIN via login & /auth/me/.
+        self.client.credentials()
+        admin_login = self.client.post("/api/v1/auth/login/", {
+            "organization_code": "ALPHA", "email": admin_user.email, "password": "AdminPass!2345",
+        }, format="json")
+        self.assertEqual(admin_login.status_code, 200)
+        self.assertEqual(admin_login.data["effective_role"], StaffProfile.Role.ADMIN)
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {admin_login.data['access']}")
+        me_res = self.client.get("/api/v1/auth/me/")
+        self.assertEqual(me_res.status_code, 200)
+        self.assertEqual(me_res.data["effective_role"], StaffProfile.Role.ADMIN)
+
+        # ADMIN can jump into active dealer portal.
+        jump_res = self.client.post(f"/api/v1/customers/dealers/{self.dealer.id}/jump/", {}, format="json")
+        self.assertEqual(jump_res.status_code, 200)
+
+        # Refreshing the jumped token preserves impersonation claims.
+        refresh_res = self.client.post("/api/v1/auth/token/refresh/", {
+            "refresh": jump_res.data["refresh"],
+        }, format="json")
+        self.assertEqual(refresh_res.status_code, 200)
+        refreshed_access = AccessToken(refresh_res.data["access"])
+        self.assertEqual(refreshed_access["impersonated_by"], str(admin_user.id))
+        self.assertEqual(refreshed_access["jump_kind"], "DEALER")
+
+        # Use the refreshed jumped token for all dealer portal endpoints.
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {refresh_res.data['access']}")
+        summary = self.client.get("/api/v1/dealer-portal/summary/")
+        self.assertEqual(summary.status_code, 200)
+        self.assertTrue(summary.data["me"]["is_dealer"])
+        self.assertTrue(summary.data["me"]["is_owner_impersonation"])
+        self.assertTrue(all(summary.data["me"]["rights"].values()))
+        self.assertTrue(summary.data["show_dashboard"])
+
+        # All read sections accessible with full data.
+        for path in (
+            "/api/v1/dealer-portal/customers/",
+            "/api/v1/dealer-portal/collections/",
+            "/api/v1/dealer-portal/complaints/",
+            "/api/v1/dealer-portal/requests/",
+            "/api/v1/dealer-portal/employees/",
+            "/api/v1/dealer-portal/expenses/",
+            "/api/v1/dealer-portal/packages/",
+            "/api/v1/dealer-portal/areas/",
+            "/api/v1/dealer-portal/sms-log/",
+            "/api/v1/dealer-portal/sms-templates/",
+            "/api/v1/dealer-portal/journal/",
+            "/api/v1/dealer-portal/company-info/",
+            "/api/v1/dealer-portal/about/",
+            "/api/v1/dealer-portal/accounts/",
+        ):
+            self.assertEqual(self.client.get(path).status_code, 200, f"GET {path} failed")
+
+        # Owner/Admin can deactivate and reactivate a customer, manage requests, complaints, and expenses.
+        ahmed = Customer.objects.get(organization=self.org, first_name="Ahmed")
+        deact = self.client.post(
+            f"/api/v1/dealer-portal/customers/{ahmed.id}/deactivate/",
+            {"reason": "Testing suspend"},
+            format="json",
+        )
+        self.assertEqual(deact.status_code, 200)
+        self.assertTrue(deact.data["services"][0]["status"].startswith("SUSPENDED"))
+
+        react = self.client.post(
+            f"/api/v1/dealer-portal/customers/{ahmed.id}/reactivate/",
+            {"reason": "Testing restore"},
+            format="json",
+        )
+        self.assertEqual(react.status_code, 200)
+        self.assertEqual(react.data["services"][0]["status"], ServiceAccount.Status.ACTIVE)
+
+        req_res = self.client.post(
+            "/api/v1/dealer-portal/requests/",
+            {
+                "full_name": "Req Lead",
+                "customer_number": "REQ-77",
+                "phone": "03007777777",
+                "address_line": "Street 9",
+                "city": "Lahore",
+            },
+            format="json",
+        )
+        self.assertEqual(req_res.status_code, 201)
+        req_upd = self.client.patch(
+            f"/api/v1/dealer-portal/requests/{req_res.data['id']}/",
+            {"status": "FEASIBLE"},
+            format="json",
+        )
+        self.assertEqual(req_upd.status_code, 200)
+        self.assertEqual(req_upd.data["status"], "FEASIBLE")
+
+        comp_res = self.client.post(
+            "/api/v1/dealer-portal/complaints/",
+            {
+                "customer_id": str(ahmed.id),
+                "subject": "Slow speed",
+                "description": "Packet loss at peak hours",
+            },
+            format="json",
+        )
+        self.assertEqual(comp_res.status_code, 201)
+        comp_mgr = self.client.post(
+            f"/api/v1/dealer-portal/complaints/{comp_res.data['id']}/manage/",
+            {"action": "RESOLVE", "resolution_summary": "Replaced patch cord"},
+            format="json",
+        )
+        self.assertEqual(comp_mgr.status_code, 200)
+        self.assertEqual(comp_mgr.data["status"], "RESOLVED")
+
+        # Employee submits an expense -> jumped Admin approves it -> regular dealer gets 403 on owner-only endpoints.
+        emp = self.client.post("/api/v1/dealer-portal/employees/", {
+            "first_name": "Field", "email": "field@dealer.test", "password": "FieldPass!123",
+            "rights": {"can_view_customers": True},
+        }, format="json").data
+        emp_obj = self.dealer.employees.get(id=emp["id"])
+        expense = DealerEmployeeExpense.objects.create(
+            organization=self.org,
+            dealer=self.dealer,
+            employee=emp_obj,
+            category=DealerEmployeeExpense.Category.BIKE,
+            amount=Decimal("500.00"),
+            spent_on=timezone.localdate(),
+            description="Fuel",
+        )
+        exp_rev = self.client.post(
+            f"/api/v1/dealer-portal/expenses/{expense.id}/review/",
+            {"decision": "APPROVE"},
+            format="json",
+        )
+        self.assertEqual(exp_rev.status_code, 200)
+        self.assertEqual(exp_rev.data["status"], DealerEmployeeExpense.Status.APPROVED)
+
+        # Regular dealer login retains normal restrictions (cannot call owner-only ISP endpoints).
+        self.dealer_login()
+        dealer_summary = self.client.get("/api/v1/dealer-portal/summary/")
+        self.assertEqual(dealer_summary.status_code, 200)
+        self.assertFalse(dealer_summary.data["me"]["is_owner_impersonation"])
+        self.assertEqual(
+            self.client.post(f"/api/v1/dealer-portal/customers/{ahmed.id}/reactivate/", {}, format="json").status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(
+                f"/api/v1/dealer-portal/expenses/{expense.id}/review/",
+                {"decision": "REJECT"},
+                format="json",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(
+                f"/api/v1/dealer-portal/complaints/{comp_res.data['id']}/manage/",
+                {"action": "CLOSE"},
+                format="json",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.patch(
+                f"/api/v1/dealer-portal/requests/{req_res.data['id']}/",
+                {"status": "CANCELLED"},
+                format="json",
+            ).status_code,
+            403,
+        )
+
 
 
 

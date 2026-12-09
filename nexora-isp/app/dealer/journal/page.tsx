@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Ban, FileSpreadsheet, Loader2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { useDealerMe } from "@/components/dealers/DealerMeContext";
+import { isFullDealerAccess, useDealerMe } from "@/components/dealers/DealerMeContext";
 import { ApiError } from "@/services/api-error";
 import { dealerPortalService, type DealerJournalResponse, type DealerJournalRow } from "@/services/dealer-portal.service";
 
@@ -28,8 +28,9 @@ const inputClass =
 
 export default function DealerJournalPage() {
   const me = useDealerMe();
-  const canView = me.is_dealer || me.rights.can_view_journal || me.rights.can_add_journal_entries;
-  const canAdd = me.is_dealer || me.rights.can_add_journal_entries;
+  const fullAccess = isFullDealerAccess(me);
+  const canView = fullAccess || me.rights.can_view_journal || me.rights.can_add_journal_entries;
+  const canAdd = fullAccess || me.rights.can_add_journal_entries;
 
   const [month, setMonth] = useState(currentMonth);
   const [kindFilter, setKindFilter] = useState<"" | "INCOME" | "EXPENSE">("");

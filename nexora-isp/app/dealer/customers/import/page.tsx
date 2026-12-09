@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { useDealerMe } from "@/components/dealers/DealerMeContext";
+import { isFullDealerAccess, useDealerMe } from "@/components/dealers/DealerMeContext";
 import type { ImportBatch, ImportPreview } from "@/services/customer-import.service";
 import { dealerPortalService } from "@/services/dealer-portal.service";
 
@@ -42,7 +42,7 @@ function formatDateTime(value: string) {
 
 export default function DealerCustomerImportPage() {
   const me = useDealerMe();
-  const canImport = me.is_dealer || me.rights.can_import_customers;
+  const canImport = isFullDealerAccess(me) || me.rights.can_import_customers;
 
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);

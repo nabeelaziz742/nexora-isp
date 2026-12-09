@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2, Send, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
+import { useDealerMe } from "@/components/dealers/DealerMeContext";
 import { ApiError } from "@/services/api-error";
 import {
   dealerPortalService,
@@ -35,6 +36,8 @@ function statusClass(status: string) {
 }
 
 export default function DealerRequestsPage() {
+  const me = useDealerMe();
+  const canManageStatus = Boolean(me.is_owner_impersonation);
   const [rows, setRows] = useState<DealerRequestRow[]>([]);
   const [packages, setPackages] = useState<{ id: string; name: string; monthly_price: string }[]>([]);
   const [areas, setAreas] = useState<{ id: string; name: string; city: string }[]>([]);
@@ -43,6 +46,7 @@ export default function DealerRequestsPage() {
   const [defaultCity, setDefaultCity] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [updatingId, setUpdatingId] = useState("");
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
@@ -85,6 +89,22 @@ export default function DealerRequestsPage() {
       setError(err instanceof ApiError ? err.message : "Unable to send the request.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function updateRequestStatus(
+    row: DealerRequestRow,
+    nextStatus: "NEW" | "CONTACTED" | "FEASIBILITY_PENDING" | "FEASIBLE" | "NOT_FEASIBLE" | "FOLLOW_UP" | "LOST" | "CANCELLED",
+  ) {
+    setUpdatingId(row.id);
+    try {
+      const updated = await dealerPortalService.manageRequest(row.id, { status: nextStatus });
+      setRows((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      toast.success(`Updated ${row.inquiry_number} status.`);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Unable to update request status.");
+    } finally {
+      setUpdatingId("");
     }
   }
 
@@ -234,7 +254,32 @@ export default function DealerRequestsPage() {
                     {row.assigned_employee_name ? ` · ${row.assigned_employee_name}` : ""}
                   </p>
                 </div>
-                <span className={`shrink-0 text-xs font-semibold ${statusClass(row.status)}`}>{row.status_label}</span>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className={`text-xs font-semibold ${statusClass(row.status)}`}>{row.status_label}</span>
+                  {canManageStatus && row.status !== "CONVERTED" && (
+                    <select
+                      aria-label={`Status for ${row.inquiry_number}`}
+                      value={row.status}
+                      disabled={updatingId === row.id}
+                      onChange={(e) =>
+                        void updateRequestStatus(
+                          row,
+                          e.target.value as "NEW" | "CONTACTED" | "FEASIBILITY_PENDING" | "FEASIBLE" | "NOT_FEASIBLE" | "FOLLOW_UP" | "LOST" | "CANCELLED",
+                        )
+                      }
+                      className="h-8 rounded-lg border border-[#263142] bg-[#070A0F] px-2 text-xs text-slate-200 focus:border-blue-500 focus:outline-none disabled:opacity-50"
+                    >
+                      <option value="NEW">New</option>
+                      <option value="CONTACTED">Contacted</option>
+                      <option value="FEASIBILITY_PENDING">Feasibility Pending</option>
+                      <option value="FEASIBLE">Feasible</option>
+                      <option value="NOT_FEASIBLE">Not Feasible</option>
+                      <option value="FOLLOW_UP">Follow-up</option>
+                      <option value="LOST">Not Proceeding</option>
+                      <option value="CANCELLED">Cancelled</option>
+                    </select>
+                  )}
+                </div>
               </li>
             ))}
           </ul>

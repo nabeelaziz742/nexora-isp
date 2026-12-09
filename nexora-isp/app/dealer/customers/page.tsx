@@ -4,10 +4,11 @@ import Link from "next/link";
 import { Upload, UserPlus } from "lucide-react";
 
 import DealerCustomersList from "@/components/dealers/DealerCustomersList";
-import { canSeeCustomers, useDealerMe } from "@/components/dealers/DealerMeContext";
+import { canSeeCustomers, isFullDealerAccess, useDealerMe } from "@/components/dealers/DealerMeContext";
 
 export default function DealerCustomersPage() {
   const me = useDealerMe();
+  const fullAccess = isFullDealerAccess(me);
 
   return (
     <>
@@ -17,7 +18,7 @@ export default function DealerCustomersPage() {
           <p className="text-sm text-slate-400">Your customers, balances, fee collection, import, and export.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {me.rights.can_import_customers && (
+          {(fullAccess || me.rights.can_import_customers) && (
             <Link
               href="/dealer/customers/import"
               className="flex h-9 items-center gap-1.5 rounded-lg border border-[#263142] bg-[#0D1117] px-3.5 text-xs font-medium text-slate-200 hover:bg-[#121821]"
@@ -25,7 +26,7 @@ export default function DealerCustomersPage() {
               <Upload className="h-3.5 w-3.5" /> Import
             </Link>
           )}
-          {me.rights.can_request_customers && (
+          {(fullAccess || me.rights.can_request_customers) && (
             <Link
               href="/dealer/requests"
               className="flex h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white hover:bg-blue-500"
@@ -36,7 +37,8 @@ export default function DealerCustomersPage() {
         </div>
       </div>
 
-      {canSeeCustomers(me.rights) ||
+      {fullAccess ||
+      canSeeCustomers(me.rights) ||
       me.rights.can_edit_customers ||
       me.rights.can_deactivate_customers ||
       me.rights.can_view_ledger ||

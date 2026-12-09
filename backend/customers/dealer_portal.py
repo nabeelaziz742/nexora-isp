@@ -40,8 +40,13 @@ from customers.services import (
 )
 from customers.suspension_services import calculate_service_outstanding
 from support.models import Complaint
-from support.services import SupportDomainError, create_complaint
-from tenancy.models import OrganizationMembership
+from support.services import (
+    SupportDomainError,
+    create_complaint,
+    resolve_complaint,
+    transition_complaint_status,
+)
+from tenancy.models import OrganizationMembership, StaffProfile
 from tenancy.permissions import HasActiveTenantContext, IsOrganizationAdminOrOwner, IsOrganizationOwner
 from tenancy.services import record_audit_log, set_impersonation_context
 
@@ -190,12 +195,47 @@ class DealerPortalAccessView(APIView):
 # Dealer side: the portal itself
 # ---------------------------------------------------------------------------
 
+def is_owner_or_admin_impersonation(request) -> bool:
+    """True when an active ISP owner or admin is viewing the dealer portal via Jump."""
+    cached = getattr(request, "_cached_owner_impersonation", None)
+    if cached is not None:
+        return cached
+
+    auth = getattr(request, "auth", None)
+    impersonated_by = auth.get("impersonated_by") if auth else None
+    jump_kind = auth.get("jump_kind") if auth else None
+    organization = getattr(request, "organization", None)
+
+    result = False
+    if impersonated_by and jump_kind == "DEALER" and organization is not None:
+        actor_membership = (
+            OrganizationMembership.objects.filter(
+                organization=organization,
+                user_id=impersonated_by,
+                is_active=True,
+            )
+            .select_related("profile")
+            .first()
+        )
+        if actor_membership is not None:
+            if actor_membership.role == OrganizationMembership.Role.OWNER:
+                result = True
+            else:
+                profile = getattr(actor_membership, "profile", None)
+                result = bool(profile and profile.role == StaffProfile.Role.ADMIN)
+
+    request._cached_owner_impersonation = result
+    return result
+
+
 class IsActiveDealer(HasActiveTenantContext):
     """The dealer's own login, or one of the dealer's employees.
 
     Sets request.dealer, and request.dealer_employee (None for the dealer).
     Views list the rights they need in required_rights (any one is enough);
     the dealer always has all of them. dealer_owner_only views refuse employees.
+    When an ISP owner or admin jumps into the dealer portal, all restrictions
+    are bypassed and full access is granted.
     """
 
     message = "An active dealer account is required."
@@ -205,6 +245,9 @@ class IsActiveDealer(HasActiveTenantContext):
             return False
         if request.organization_role != OrganizationMembership.Role.DEALER:
             return False
+        owner_impersonation = is_owner_or_admin_impersonation(request)
+        request.is_owner_impersonation = owner_impersonation
+
         membership = request.organization_membership
         employee = None
         dealer = (
@@ -230,7 +273,7 @@ class IsActiveDealer(HasActiveTenantContext):
             return False
         request.dealer = dealer
         request.dealer_employee = employee
-        if employee is None:
+        if employee is None or owner_impersonation:
             return True
 
         if not employee.can_web_login:
@@ -274,7 +317,8 @@ class DealerPortalView(APIView):
 
 def dealer_rights(request) -> dict:
     employee = getattr(request, "dealer_employee", None)
-    return {right: True if employee is None else getattr(employee, right) for right in DealerEmployee.RIGHTS}
+    unrestricted = employee is None or is_owner_or_admin_impersonation(request)
+    return {right: True if unrestricted else getattr(employee, right) for right in DealerEmployee.RIGHTS}
 
 
 def _month_bounds(month: str | None) -> tuple[date, date]:
@@ -304,7 +348,7 @@ def _dealer_services(request):
         )
     )
     employee = getattr(request, "dealer_employee", None)
-    if employee is not None and not employee.can_view_all_customers:
+    if employee is not None and not is_owner_or_admin_impersonation(request) and not employee.can_view_all_customers:
         qs = qs.filter(customer__assigned_dealer_employee=employee)
     return qs
 
@@ -371,6 +415,8 @@ class DealerSummaryView(DealerPortalView):
     def get(self, request):
         dealer = request.dealer
         employee = request.dealer_employee
+        owner_impersonation = is_owner_or_admin_impersonation(request)
+        effective_employee = None if owner_impersonation else employee
         rights = dealer_rights(request)
         today = timezone.localdate()
         start, end = _month_bounds(None)
@@ -392,12 +438,13 @@ class DealerSummaryView(DealerPortalView):
                 expiring += 1
         payout = dealer_payout(dealer, collected=collected, own_active=active)
         customer_qs = Customer.objects.for_organization(request.organization).filter(dealer=dealer)
-        if employee is not None and not employee.can_view_all_customers:
-            customer_qs = customer_qs.filter(assigned_dealer_employee=employee)
+        if effective_employee is not None and not effective_employee.can_view_all_customers:
+            customer_qs = customer_qs.filter(assigned_dealer_employee=effective_employee)
         data = {
             "me": {
-                "is_dealer": employee is None,
-                "employee_id": str(employee.id) if employee is not None else None,
+                "is_dealer": effective_employee is None,
+                "is_owner_impersonation": owner_impersonation,
+                "employee_id": str(effective_employee.id) if effective_employee is not None else None,
                 "name": request.user.get_full_name() or request.user.email,
                 "impersonated_by": request.auth.get("impersonated_by") if getattr(request, "auth", None) else None,
                 "impersonated_by_name": (
@@ -416,7 +463,7 @@ class DealerSummaryView(DealerPortalView):
             },
             "organization_name": request.organization.name,
             "month": start.strftime("%Y-%m"),
-            "show_dashboard": True if employee is None else rights["can_view_dashboard"],
+            "show_dashboard": True if effective_employee is None else rights["can_view_dashboard"],
             "total_customers": customer_qs.count(),
             "active_connections": active,
             "suspended_connections": sum(1 for svc in services if svc.status.startswith("SUSPENDED")),
@@ -429,11 +476,11 @@ class DealerSummaryView(DealerPortalView):
             "parent_dealer_name": dealer.parent_dealer.name if dealer.parent_dealer_id else None,
         }
         # Commission is the dealer's own business; money totals need the collections right.
-        if employee is not None:
+        if effective_employee is not None:
             from customers.dealer_cash import employee_cash_in_hand, handover_history
 
-            data["me"]["cash_in_hand"] = str(employee_cash_in_hand(employee))
-            last = handover_history(employee)[:1]
+            data["me"]["cash_in_hand"] = str(employee_cash_in_hand(effective_employee))
+            last = handover_history(effective_employee)[:1]
             data["me"]["last_cash_handover"] = last[0] if last else None
             data["dealer"].pop("commission_rate")
             data["dealer"].pop("commission_type")
@@ -512,7 +559,11 @@ def _resolve_dealer_paid_at(request, raw_paid_at: str | None) -> tuple[datetime 
     """Validate optional payment date (up to 7 days back, never future) when permitted."""
     if raw_paid_at is None or not str(raw_paid_at).strip():
         return None, None
-    if request.dealer_employee is not None and not request.dealer_employee.can_change_payment_date:
+    if (
+        not is_owner_or_admin_impersonation(request)
+        and request.dealer_employee is not None
+        and not request.dealer_employee.can_change_payment_date
+    ):
         raise PermissionDenied("You do not have permission to change the payment date.")
     text = str(raw_paid_at).strip()
     tz = timezone.get_current_timezone()
@@ -664,7 +715,7 @@ class DealerPaymentReverseView(DealerPortalView):
             .filter(id=payment_id, service_account__customer__dealer=request.dealer)
             .select_related("service_account__customer")
         )
-        employee = request.dealer_employee
+        employee = None if is_owner_or_admin_impersonation(request) else request.dealer_employee
         if employee is not None and not employee.can_view_all_customers:
             qs = qs.filter(service_account__customer__assigned_dealer_employee=employee)
         payment = qs.first()
@@ -707,7 +758,7 @@ class DealerCollectionsView(DealerPortalView):
 
     def get(self, request):
         start, end = _month_bounds(request.query_params.get("month"))
-        employee = request.dealer_employee
+        employee = None if is_owner_or_admin_impersonation(request) else request.dealer_employee
         can_see_all_collections = employee is None or employee.can_view_all_collections
         can_reverse_right = employee is None or employee.can_reverse_payments
         can_see_all_customers = employee is None or employee.can_view_all_customers
@@ -973,6 +1024,68 @@ class DealerCustomerRequestView(DealerPortalView):
         return Response(_request_row(inquiry), status=status.HTTP_201_CREATED)
 
 
+class DealerCustomerRequestManageSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(
+        choices=[
+            Inquiry.Status.NEW,
+            Inquiry.Status.CONTACTED,
+            Inquiry.Status.FEASIBILITY_PENDING,
+            Inquiry.Status.FEASIBLE,
+            Inquiry.Status.NOT_FEASIBLE,
+            Inquiry.Status.FOLLOW_UP,
+            Inquiry.Status.LOST,
+            Inquiry.Status.CANCELLED,
+        ]
+    )
+    notes = serializers.CharField(max_length=1000, required=False, allow_blank=True, default="")
+
+
+class DealerCustomerRequestManageView(DealerPortalView):
+    """Impersonated ISP owner/admin can update a dealer customer request status."""
+
+    def patch(self, request, inquiry_id):
+        if not is_owner_or_admin_impersonation(request):
+            raise PermissionDenied("Only the ISP owner or admin can update customer requests here.")
+
+        inquiry = (
+            Inquiry.objects.for_organization(request.organization)
+            .filter(id=inquiry_id, dealer=request.dealer)
+            .select_related("preferred_package", "requested_dealer_employee__membership__user")
+            .first()
+        )
+        if inquiry is None:
+            raise NotFound("Request was not found for this dealer.")
+        if inquiry.status == Inquiry.Status.CONVERTED:
+            raise ValidationError({"detail": "Converted requests cannot be modified."})
+
+        serializer = DealerCustomerRequestManageSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        old_status = inquiry.status
+        if "status" in data:
+            inquiry.status = data["status"]
+        if data.get("notes", "").strip():
+            note = data["notes"].strip()
+            inquiry.notes = f"{inquiry.notes}\n{note}".strip() if inquiry.notes else note
+        inquiry.save(update_fields=["status", "notes", "updated_at"])
+
+        record_audit_log(
+            organization=request.organization,
+            actor=request.user,
+            action="DEALER_CUSTOMER_REQUEST_UPDATED",
+            resource_type="Inquiry",
+            resource_id=str(inquiry.id),
+            metadata={
+                "dealer_code": request.dealer.dealer_code,
+                "inquiry_number": inquiry.inquiry_number,
+                "old_status": old_status,
+                "new_status": inquiry.status,
+            },
+        )
+        return Response(_request_row(inquiry))
+
+
 # ---------------------------------------------------------------------------
 # Dealer areas (separate from ISP areas) & active ISP packages (read-only)
 # ---------------------------------------------------------------------------
@@ -1196,7 +1309,7 @@ class DealerComplaintListCreateView(DealerPortalView):
     required_rights = ("can_manage_complaints",)
 
     def get(self, request):
-        employee = request.dealer_employee
+        employee = None if is_owner_or_admin_impersonation(request) else request.dealer_employee
         complaints = (
             Complaint.objects.for_organization(request.organization)
             .filter(customer__dealer=request.dealer)
@@ -1236,7 +1349,7 @@ class DealerComplaintListCreateView(DealerPortalView):
             id=data["customer_id"],
             dealer=request.dealer,
         )
-        employee = request.dealer_employee
+        employee = None if is_owner_or_admin_impersonation(request) else request.dealer_employee
         if employee is not None and not employee.can_view_all_customers:
             customer_qs = customer_qs.filter(assigned_dealer_employee=employee)
         customer = customer_qs.first()
@@ -1281,6 +1394,78 @@ class DealerComplaintListCreateView(DealerPortalView):
             .get(id=result.complaint.id)
         )
         return Response(_complaint_row(complaint), status=status.HTTP_201_CREATED)
+
+
+class DealerComplaintManageSerializer(serializers.Serializer):
+    action = serializers.ChoiceField(choices=["IN_PROGRESS", "RESOLVE", "CLOSE", "CANCELLED"])
+    resolution_summary = serializers.CharField(max_length=1000, required=False, allow_blank=True, default="")
+    diagnosis_category = serializers.CharField(max_length=100, required=False, allow_blank=True, default="OTHER")
+    notes = serializers.CharField(max_length=1000, required=False, allow_blank=True, default="")
+
+
+class DealerComplaintManageView(DealerPortalView):
+    """Impersonated ISP owner/admin can resolve or transition dealer complaints."""
+
+    def post(self, request, complaint_id):
+        if not is_owner_or_admin_impersonation(request):
+            raise PermissionDenied("Only the ISP owner or admin can manage complaint status here.")
+
+        complaint = (
+            Complaint.objects.for_organization(request.organization)
+            .filter(id=complaint_id, customer__dealer=request.dealer)
+            .select_related("customer", "service_account")
+            .first()
+        )
+        if complaint is None:
+            raise NotFound("Complaint was not found for this dealer.")
+
+        serializer = DealerComplaintManageSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        action = data["action"]
+
+        try:
+            if action == "RESOLVE":
+                summary = data["resolution_summary"].strip() or "Resolved by ISP administrator"
+                diagnosis = data["diagnosis_category"].strip() or Complaint.DiagnosisCategory.OTHER
+                result = resolve_complaint(
+                    organization=request.organization,
+                    complaint_id=complaint.id,
+                    diagnosis_category=diagnosis,
+                    resolution_summary=summary,
+                    resolution_notes=data["notes"],
+                    actor=request.user,
+                )
+            elif action == "CLOSE":
+                result = transition_complaint_status(
+                    organization=request.organization,
+                    complaint_id=complaint.id,
+                    target_status=Complaint.Status.CLOSED,
+                    notes=data["notes"],
+                    actor=request.user,
+                )
+            else:
+                target = (
+                    Complaint.Status.IN_PROGRESS
+                    if action == "IN_PROGRESS"
+                    else Complaint.Status.CANCELLED
+                )
+                result = transition_complaint_status(
+                    organization=request.organization,
+                    complaint_id=complaint.id,
+                    target_status=target,
+                    notes=data["notes"],
+                    actor=request.user,
+                )
+        except SupportDomainError as exc:
+            raise ValidationError({"detail": str(exc)}) from exc
+
+        updated = (
+            Complaint.objects.for_organization(request.organization)
+            .select_related("customer", "service_account")
+            .get(id=result.complaint.id)
+        )
+        return Response(_complaint_row(updated))
 
 
 # ---------------------------------------------------------------------------
@@ -1338,7 +1523,11 @@ class DealerCompanyInfoView(DealerPortalView):
     }
 
     def get(self, request):
-        can_edit = request.dealer_employee is None or request.dealer_employee.can_edit_company_info
+        can_edit = (
+            is_owner_or_admin_impersonation(request)
+            or request.dealer_employee is None
+            or request.dealer_employee.can_edit_company_info
+        )
         return Response(_company_info_payload(request.dealer, can_edit))
 
     @transaction.atomic
@@ -1390,9 +1579,9 @@ class DealerAboutView(DealerPortalView):
 # ---------------------------------------------------------------------------
 
 class DealerJumpView(APIView):
-    """ISP OWNER opens a dealer's portal without knowing their password."""
+    """ISP OWNER or ADMIN opens a dealer's portal without knowing their password."""
 
-    permission_classes = [IsOrganizationOwner]
+    permission_classes = [IsOrganizationAdminOrOwner]
 
     def post(self, request, dealer_id):
         from accounts.api.jump import issue_jump_tokens

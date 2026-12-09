@@ -25,6 +25,7 @@ export interface LoginResponse {
   access: string;
   refresh: string;
   role: string;
+  effective_role?: string;
   user: AuthUser;
   organization: AuthOrganization;
 }
@@ -33,6 +34,7 @@ export interface CurrentSessionResponse {
   user: AuthUser;
   organization: AuthOrganization;
   role: string;
+  effective_role?: string;
 }
 
 function storeSession(
@@ -56,6 +58,15 @@ function storeSession(
     "nexora_role",
     session.role,
   );
+
+  if (session.effective_role) {
+    window.localStorage.setItem(
+      "nexora_effective_role",
+      session.effective_role,
+    );
+  } else {
+    window.localStorage.removeItem("nexora_effective_role");
+  }
 }
 
 export async function login(

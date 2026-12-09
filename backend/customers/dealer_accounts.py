@@ -15,7 +15,7 @@ from accounting.models import DealerSettlement
 from billing.models import Payment
 from customers.dealer_cash import employee_cash_in_hand
 from customers.dealer_payout import dealer_payout, payout_json
-from customers.dealer_portal import DealerPortalView, _month_bounds
+from customers.dealer_portal import DealerPortalView, _month_bounds, is_owner_or_admin_impersonation
 from customers.import_views import XLSX_CONTENT_TYPE
 from customers.models import (
     DealerEmployee,
@@ -50,7 +50,7 @@ def _parse_date_range(request) -> tuple[date, date, str]:
 def _build_journal_rows(request, start: date, end: date, kind_filter: str = "") -> list[dict]:
     dealer = request.dealer
     org = request.organization
-    employee = getattr(request, "dealer_employee", None)
+    employee = None if is_owner_or_admin_impersonation(request) else getattr(request, "dealer_employee", None)
     can_void_right = employee is None or employee.can_void_journal_entries
     rows: list[dict] = []
 
@@ -390,7 +390,11 @@ class DealerJournalView(DealerPortalView):
                 "is_void": False,
                 "void_reason": "",
                 "voided_at": None,
-                "can_void": request.dealer_employee is None or request.dealer_employee.can_void_journal_entries,
+                "can_void": (
+                    is_owner_or_admin_impersonation(request)
+                    or request.dealer_employee is None
+                    or request.dealer_employee.can_void_journal_entries
+                ),
             },
             status=status.HTTP_201_CREATED,
         )

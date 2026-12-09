@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2, RotateCcw, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { useDealerMe } from "@/components/dealers/DealerMeContext";
+import { isFullDealerAccess, useDealerMe } from "@/components/dealers/DealerMeContext";
 import { ApiError } from "@/services/api-error";
 import { dealerPortalService, type DealerCollectionRow, type DealerCollections } from "@/services/dealer-portal.service";
 
@@ -50,7 +50,7 @@ export default function DealerCollectionsPage() {
     void load(month);
   }, [month, load]);
 
-  const showAllCollections = me.is_dealer || me.rights.can_view_all_collections || data?.can_view_all_collections;
+  const showAllCollections = isFullDealerAccess(me) || me.rights.can_view_all_collections || data?.can_view_all_collections;
 
   async function handleReverse(event: React.FormEvent) {
     event.preventDefault();
@@ -79,7 +79,7 @@ export default function DealerCollectionsPage() {
         <div>
           <h1 className="text-xl font-bold text-white">Collections</h1>
           <p className="text-sm text-slate-400">
-            {me.is_dealer
+            {isFullDealerAccess(me)
               ? "Payments from your customers, who collected them, and your commission."
               : showAllCollections
                 ? "All dealer customer payments collected this month."

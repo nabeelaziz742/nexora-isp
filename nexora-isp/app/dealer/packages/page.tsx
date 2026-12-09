@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Loader2, Package } from "lucide-react";
 
-import { useDealerMe } from "@/components/dealers/DealerMeContext";
+import { isFullDealerAccess, useDealerMe } from "@/components/dealers/DealerMeContext";
 import { ApiError } from "@/services/api-error";
 import { dealerPortalService, type DealerPackage } from "@/services/dealer-portal.service";
 
@@ -11,7 +11,7 @@ const pkr = (value: string | number) => `PKR ${Number(value).toLocaleString("en-
 
 export default function DealerPackagesPage() {
   const me = useDealerMe();
-  const canView = me.is_dealer || me.rights.can_view_packages;
+  const canView = isFullDealerAccess(me) || me.rights.can_view_packages;
 
   const [packages, setPackages] = useState<DealerPackage[]>([]);
   const [loading, setLoading] = useState(true);

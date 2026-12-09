@@ -50,6 +50,7 @@ def issue_jump_tokens(*, target_user, organization, actor_user, jump_kind: str) 
             "code": organization.code,
         },
         "role": OrganizationMembership.Role.DEALER,
+        "effective_role": OrganizationMembership.Role.DEALER,
     }
 
 

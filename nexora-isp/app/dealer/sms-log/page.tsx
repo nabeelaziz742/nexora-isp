@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, Ban, Loader2, Megaphone, Send, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { useDealerMe } from "@/components/dealers/DealerMeContext";
+import { isFullDealerAccess, useDealerMe } from "@/components/dealers/DealerMeContext";
 import { ApiError } from "@/services/api-error";
 import {
   dealerPortalService,
@@ -25,9 +25,10 @@ function smsStatusClass(status: string) {
 
 export default function DealerSmsLogPage() {
   const me = useDealerMe();
-  const canViewLog = me.is_dealer || me.rights.can_view_sms_log;
-  const canSend = me.is_dealer || me.rights.can_send_sms;
-  const canBroadcast = me.is_dealer || me.rights.can_broadcast_sms;
+  const fullAccess = isFullDealerAccess(me);
+  const canViewLog = fullAccess || me.rights.can_view_sms_log;
+  const canSend = fullAccess || me.rights.can_send_sms;
+  const canBroadcast = fullAccess || me.rights.can_broadcast_sms;
   const allowed = canViewLog || canSend || canBroadcast;
 
   const [banner, setBanner] = useState("");

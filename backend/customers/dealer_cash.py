@@ -18,7 +18,7 @@ from rest_framework.views import APIView
 
 from billing.models import Payment
 from customers.dealer_employees import DealerOwnerView
-from customers.dealer_portal import DealerPortalView, _get_dealer
+from customers.dealer_portal import DealerPortalView, _get_dealer, is_owner_or_admin_impersonation
 from customers.models import DealerCashHandover, DealerEmployee, DealerEmployeeExpense
 from tenancy.permissions import IsOrganizationAdminOrOwner
 from tenancy.services import record_audit_log
@@ -150,7 +150,7 @@ class DealerCashView(DealerPortalView):
     """An employee sees their own cash in hand; the dealer sees every employee's."""
 
     def get(self, request):
-        employee = request.dealer_employee
+        employee = None if is_owner_or_admin_impersonation(request) else request.dealer_employee
         if employee is None:
             return Response(_team_response(request.organization, request.dealer))
         return Response({

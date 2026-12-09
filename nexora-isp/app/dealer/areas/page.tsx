@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2, MapPin, Pencil, Plus, Power, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { useDealerMe } from "@/components/dealers/DealerMeContext";
+import { isFullDealerAccess, useDealerMe } from "@/components/dealers/DealerMeContext";
 import { ApiError } from "@/services/api-error";
 import { dealerPortalService, type DealerArea } from "@/services/dealer-portal.service";
 
@@ -15,8 +15,9 @@ const EMPTY_FORM = { name: "", city: "", notes: "" };
 
 export default function DealerAreasPage() {
   const me = useDealerMe();
-  const canView = me.is_dealer || me.rights.can_view_areas || me.rights.can_manage_areas;
-  const canManage = me.is_dealer || me.rights.can_manage_areas;
+  const fullAccess = isFullDealerAccess(me);
+  const canView = fullAccess || me.rights.can_view_areas || me.rights.can_manage_areas;
+  const canManage = fullAccess || me.rights.can_manage_areas;
 
   const [areas, setAreas] = useState<DealerArea[]>([]);
   const [statusFilter, setStatusFilter] = useState<"" | "active" | "inactive">("");

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2, MessageSquareText, Pencil, Plus, Power, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { useDealerMe } from "@/components/dealers/DealerMeContext";
+import { isFullDealerAccess, useDealerMe } from "@/components/dealers/DealerMeContext";
 import { ApiError } from "@/services/api-error";
 import { dealerPortalService, type DealerSmsTemplate } from "@/services/dealer-portal.service";
 
@@ -15,7 +15,7 @@ const PLACEHOLDERS = ["{name}", "{phone}", "{package}", "{amount}", "{expiry}", 
 
 export default function DealerSmsTemplatesPage() {
   const me = useDealerMe();
-  const allowed = me.is_dealer || me.rights.can_manage_sms_templates;
+  const allowed = isFullDealerAccess(me) || me.rights.can_manage_sms_templates;
 
   const [rows, setRows] = useState<DealerSmsTemplate[]>([]);
   const [loading, setLoading] = useState(true);

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Building2, Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
 
+import { isFullDealerAccess, useDealerMe } from "@/components/dealers/DealerMeContext";
 import { ApiError } from "@/services/api-error";
 import { dealerPortalService, type DealerCompanyInfo } from "@/services/dealer-portal.service";
 
@@ -11,6 +12,7 @@ const inputClass =
   "mt-1 h-10 w-full rounded-lg border border-slate-300 dark:border-[#263142] bg-white dark:bg-[#070B12] px-3 text-sm text-slate-900 dark:text-white disabled:cursor-not-allowed disabled:opacity-60 focus:border-blue-500 focus:outline-none";
 
 export default function DealerCompanyInfoPage() {
+  const me = useDealerMe();
   const [info, setInfo] = useState<DealerCompanyInfo | null>(null);
   const [form, setForm] = useState({
     company_name: "",
@@ -51,9 +53,11 @@ export default function DealerCompanyInfoPage() {
     void load();
   }, [load]);
 
+  const canEdit = Boolean(info?.can_edit || isFullDealerAccess(me));
+
   async function handleSave(event: React.FormEvent) {
     event.preventDefault();
-    if (!info?.can_edit) return;
+    if (!canEdit) return;
     setSaving(true);
     try {
       const updated = await dealerPortalService.updateCompanyInfo(form);
@@ -94,7 +98,7 @@ export default function DealerCompanyInfoPage() {
             <span>
               Dealer: <strong className="text-slate-900 dark:text-white">{info.name}</strong> ({info.dealer_code})
             </span>
-            {!info.can_edit && (
+            {!canEdit && (
               <span className="rounded bg-amber-500/15 px-2 py-0.5 text-amber-300">
                 Read-only (ask your dealer for edit permission)
               </span>
@@ -105,7 +109,7 @@ export default function DealerCompanyInfoPage() {
             <label className="text-xs text-slate-400">
               Company / Shop Name
               <input
-                disabled={!info.can_edit}
+                disabled={!canEdit}
                 value={form.company_name}
                 onChange={(e) => setForm((f) => ({ ...f, company_name: e.target.value }))}
                 className={inputClass}
@@ -115,7 +119,7 @@ export default function DealerCompanyInfoPage() {
               Email
               <input
                 type="email"
-                disabled={!info.can_edit}
+                disabled={!canEdit}
                 value={form.email}
                 onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
                 className={inputClass}
@@ -124,7 +128,7 @@ export default function DealerCompanyInfoPage() {
             <label className="text-xs text-slate-400">
               Phone *
               <input
-                disabled={!info.can_edit}
+                disabled={!canEdit}
                 value={form.phone}
                 onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
                 className={inputClass}
@@ -133,7 +137,7 @@ export default function DealerCompanyInfoPage() {
             <label className="text-xs text-slate-400">
               Alternate Phone
               <input
-                disabled={!info.can_edit}
+                disabled={!canEdit}
                 value={form.alternate_phone}
                 onChange={(e) => setForm((f) => ({ ...f, alternate_phone: e.target.value }))}
                 className={inputClass}
@@ -142,7 +146,7 @@ export default function DealerCompanyInfoPage() {
             <label className="text-xs text-slate-400 sm:col-span-2">
               Shop / Office Address *
               <input
-                disabled={!info.can_edit}
+                disabled={!canEdit}
                 value={form.address_line}
                 onChange={(e) => setForm((f) => ({ ...f, address_line: e.target.value }))}
                 className={inputClass}
@@ -151,7 +155,7 @@ export default function DealerCompanyInfoPage() {
             <label className="text-xs text-slate-400">
               City *
               <input
-                disabled={!info.can_edit}
+                disabled={!canEdit}
                 value={form.city}
                 onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
                 className={inputClass}
@@ -160,7 +164,7 @@ export default function DealerCompanyInfoPage() {
             <label className="text-xs text-slate-400">
               Area
               <input
-                disabled={!info.can_edit}
+                disabled={!canEdit}
                 value={form.area}
                 onChange={(e) => setForm((f) => ({ ...f, area: e.target.value }))}
                 className={inputClass}
@@ -168,7 +172,7 @@ export default function DealerCompanyInfoPage() {
             </label>
           </div>
 
-          {info.can_edit && (
+          {canEdit && (
             <div className="mt-5 flex justify-end">
               <button
                 type="submit"

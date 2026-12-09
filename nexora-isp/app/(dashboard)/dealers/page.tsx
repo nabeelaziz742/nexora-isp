@@ -29,6 +29,7 @@ import EmptyState from "@/components/ui/EmptyState";
 import ErrorState from "@/components/ui/ErrorState";
 import Skeleton from "@/components/ui/Skeleton";
 import { ApiError } from "@/services/api-error";
+import { getCurrentSession } from "@/services/auth.service";
 import { dealerPortalService } from "@/services/dealer-portal.service";
 import {
   dealersService,
@@ -79,14 +80,30 @@ export default function DealersPage() {
   const [formDealer, setFormDealer] = useState<DealerItem | "new" | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [jumpingId, setJumpingId] = useState<string | null>(null);
-  const [isOwner, setIsOwner] = useState(false);
+  const [canJump, setCanJump] = useState(false);
 
   useEffect(() => {
-    try {
-      setIsOwner(window.localStorage.getItem("nexora_role") === "OWNER");
-    } catch {
-      setIsOwner(false);
+    let active = true;
+    async function resolveJumpAccess() {
+      try {
+        const storedEffective = window.localStorage.getItem("nexora_effective_role");
+        const storedRole = window.localStorage.getItem("nexora_role");
+        const known = storedEffective || storedRole || "";
+        if (known === "OWNER" || known === "ADMIN") {
+          if (active) setCanJump(true);
+          return;
+        }
+        const session = await getCurrentSession();
+        const roleToCheck = session.effective_role ?? session.role;
+        if (active) setCanJump(roleToCheck === "OWNER" || roleToCheck === "ADMIN");
+      } catch {
+        if (active) setCanJump(false);
+      }
     }
+    void resolveJumpAccess();
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function handleJump(item: DealerItem) {
@@ -475,7 +492,7 @@ export default function DealersPage() {
                           >
                             Dealer 360
                           </Link>
-                          {isOwner && (
+                          {canJump && (
                             <button
                               type="button"
                               onClick={() => void handleJump(item)}

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, KeyRound, Loader2, LogIn, Pencil, UserPlus, Users, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { useDealerMe } from "@/components/dealers/DealerMeContext";
+import { isFullDealerAccess, useDealerMe } from "@/components/dealers/DealerMeContext";
 import EmployeeCashList from "@/components/dealers/EmployeeCashList";
 import { ApiError } from "@/services/api-error";
 import {
@@ -142,7 +142,8 @@ function GroupedRightsChecklist({
 
 export default function DealerEmployeesPage() {
   const me = useDealerMe();
-  const canManage = me.is_dealer || me.rights.can_manage_employees;
+  const fullAccess = isFullDealerAccess(me);
+  const canManage = fullAccess || me.rights.can_manage_employees;
   const groups = me.right_groups ?? DEALER_RIGHT_GROUPS;
 
   const [employees, setEmployees] = useState<DealerEmployee[]>([]);
@@ -153,7 +154,7 @@ export default function DealerEmployeesPage() {
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [newRights, setNewRights] = useState<DealerRights>(() =>
-    initialRightsForActor(me.rights, me.is_dealer),
+    initialRightsForActor(me.rights, fullAccess),
   );
   const [editing, setEditing] = useState<DealerEmployee | null>(null);
   const [editForm, setEditForm] = useState({ first_name: "", last_name: "", phone: "" });
@@ -198,7 +199,7 @@ export default function DealerEmployeesPage() {
     try {
       const payloadRights: Partial<DealerRights> = {};
       (Object.keys(newRights) as (keyof DealerRights)[]).forEach((key) => {
-        if (me.is_dealer || me.rights[key]) {
+        if (fullAccess || me.rights[key]) {
           payloadRights[key] = newRights[key];
         }
       });
@@ -206,7 +207,7 @@ export default function DealerEmployeesPage() {
       setEmployees((rows) => [...rows, row]);
       toast.success(`${row.full_name} can now sign in with ${row.email}.`);
       setForm(EMPTY_FORM);
-      setNewRights(initialRightsForActor(me.rights, me.is_dealer));
+      setNewRights(initialRightsForActor(me.rights, fullAccess));
       setAdding(false);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Unable to add the employee.");
@@ -230,7 +231,7 @@ export default function DealerEmployeesPage() {
     if (!editing) return;
     setSaving(`edit-${editing.id}`);
     try {
-      const isSelf = !me.is_dealer && me.employee_id === editing.id;
+      const isSelf = !fullAccess && me.employee_id === editing.id;
       const changedRights: Partial<DealerRights> = {};
       if (!isSelf) {
         (Object.keys(editRights) as (keyof DealerRights)[]).forEach((key) => {
@@ -313,7 +314,7 @@ export default function DealerEmployeesPage() {
         {!adding && employees.length < maxEmployees && (
           <button
             onClick={() => {
-              setNewRights(initialRightsForActor(me.rights, me.is_dealer));
+              setNewRights(initialRightsForActor(me.rights, fullAccess));
               setAdding(true);
             }}
             className="flex h-10 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-500"
@@ -363,7 +364,7 @@ export default function DealerEmployeesPage() {
             groups={rightGroups}
             rights={newRights}
             actorRights={me.rights}
-            isDealer={me.is_dealer}
+            isDealer={fullAccess}
             onChange={(key, value) => setNewRights((prev) => ({ ...prev, [key]: value }))}
             onChangeGroup={(keys, value) =>
               setNewRights((prev) => {
@@ -391,7 +392,7 @@ export default function DealerEmployeesPage() {
         </form>
       )}
 
-      {me.is_dealer && (
+      {fullAccess && (
         <div className="mb-4">
           <EmployeeCashList
             load={dealerPortalService.getTeamCash}
@@ -411,7 +412,7 @@ export default function DealerEmployeesPage() {
       ) : (
         <ul className="space-y-3">
           {employees.map((employee) => {
-            const isSelf = !me.is_dealer && me.employee_id === employee.id;
+            const isSelf = !fullAccess && me.employee_id === employee.id;
             const enabledCount = Object.values(employee.rights).filter(Boolean).length;
             return (
               <li key={employee.id} className="rounded-xl border border-[#1C2431] bg-[#0D1117] p-4">
@@ -430,7 +431,7 @@ export default function DealerEmployeesPage() {
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {me.is_dealer && (
+                    {fullAccess && (
                       <button
                         type="button"
                         onClick={() => void handleJumpEmployee(employee)}
@@ -522,14 +523,14 @@ export default function DealerEmployeesPage() {
             </div>
             <p className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wider text-slate-500">
               Rights
-              {!me.is_dealer && me.employee_id === editing.id && " (you cannot change your own rights)"}
+              {!fullAccess && me.employee_id === editing.id && " (you cannot change your own rights)"}
             </p>
             <GroupedRightsChecklist
               groups={rightGroups}
               rights={editRights}
               actorRights={me.rights}
-              isDealer={me.is_dealer}
-              disabled={!me.is_dealer && me.employee_id === editing.id}
+              isDealer={fullAccess}
+              disabled={!fullAccess && me.employee_id === editing.id}
               onChange={(key, value) => setEditRights((prev) => ({ ...prev, [key]: value }))}
               onChangeGroup={(keys, value) =>
                 setEditRights((prev) => {

@@ -12,7 +12,7 @@ from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 
-from customers.dealer_portal import DealerPortalView
+from customers.dealer_portal import DealerPortalView, is_owner_or_admin_impersonation
 from customers.models import DealerEmployee
 from tenancy.models import OrganizationMembership
 from tenancy.services import record_audit_log
@@ -237,12 +237,13 @@ class DealerEmployeeListView(DealerEmployeeManagerView):
     def post(self, request):
         serializer = EmployeeCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        actor_employee = None if is_owner_or_admin_impersonation(request) else request.dealer_employee
         employee = create_dealer_employee(
             organization=request.organization,
             dealer=request.dealer,
             actor=request.user,
             data=serializer.validated_data,
-            actor_employee=request.dealer_employee,
+            actor_employee=actor_employee,
         )
         return Response(employee_row(employee), status=status.HTTP_201_CREATED)
 
@@ -252,12 +253,13 @@ class DealerEmployeeDetailView(DealerEmployeeManagerView):
         employee = _get_employee(request, employee_id)
         serializer = EmployeeUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
+        actor_employee = None if is_owner_or_admin_impersonation(request) else request.dealer_employee
         employee = update_dealer_employee(
             organization=request.organization,
             employee=employee,
             actor=request.user,
             data=serializer.validated_data,
-            actor_employee=request.dealer_employee,
+            actor_employee=actor_employee,
         )
         return Response(employee_row(employee))
 

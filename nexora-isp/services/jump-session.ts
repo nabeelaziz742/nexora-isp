@@ -28,6 +28,7 @@ export interface JumpSessionResponse {
     code: string;
   };
   role: string;
+  effective_role?: string;
 }
 
 export interface JumpFrame {
@@ -36,6 +37,7 @@ export interface JumpFrame {
   user: string | null;
   organization: string | null;
   role: string | null;
+  effectiveRole: string | null;
   returnTo: string;
   viewerLabel: string;
 }
@@ -85,6 +87,7 @@ export function pushJumpSession(
     user: window.localStorage.getItem("nexora_user"),
     organization: window.localStorage.getItem("nexora_organization"),
     role: window.localStorage.getItem("nexora_role"),
+    effectiveRole: window.localStorage.getItem("nexora_effective_role"),
     returnTo: options.returnTo,
     viewerLabel: options.viewerLabel,
   });
@@ -94,6 +97,11 @@ export function pushJumpSession(
   window.localStorage.setItem("nexora_user", JSON.stringify(res.user));
   window.localStorage.setItem("nexora_organization", JSON.stringify(res.organization));
   window.localStorage.setItem("nexora_role", res.role);
+  if (res.effective_role) {
+    window.localStorage.setItem("nexora_effective_role", res.effective_role);
+  } else {
+    window.localStorage.removeItem("nexora_effective_role");
+  }
 }
 
 export async function popJumpSession(): Promise<string> {
@@ -121,6 +129,11 @@ export async function popJumpSession(): Promise<string> {
   else window.localStorage.removeItem("nexora_organization");
   if (top.role !== null) window.localStorage.setItem("nexora_role", top.role);
   else window.localStorage.removeItem("nexora_role");
+  if (top.effectiveRole !== undefined && top.effectiveRole !== null) {
+    window.localStorage.setItem("nexora_effective_role", top.effectiveRole);
+  } else {
+    window.localStorage.removeItem("nexora_effective_role");
+  }
 
   return top.returnTo || "/";
 }
@@ -144,4 +157,5 @@ export async function signOutAllStackedSessions(): Promise<void> {
   window.localStorage.removeItem("nexora_user");
   window.localStorage.removeItem("nexora_organization");
   window.localStorage.removeItem("nexora_role");
+  window.localStorage.removeItem("nexora_effective_role");
 }

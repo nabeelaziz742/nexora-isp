@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { canSeeCustomers, useDealerMe } from "@/components/dealers/DealerMeContext";
+import { canSeeCustomers, isFullDealerAccess, useDealerMe } from "@/components/dealers/DealerMeContext";
 import { ApiError } from "@/services/api-error";
 import {
   dealerPortalService,
@@ -86,13 +86,17 @@ export default function DealerCustomersList({
   showExport?: boolean;
 }) {
   const me = useDealerMe();
-  const showCustomers = canSeeCustomers(me.rights);
-  const canAssign = me.is_dealer || me.rights.can_manage_employees;
-  const canEdit = me.is_dealer || me.rights.can_edit_customers;
-  const canDeactivate = me.is_dealer || me.rights.can_deactivate_customers;
-  const canLedger = me.is_dealer || me.rights.can_view_ledger;
-  const canExport = me.is_dealer || me.rights.can_export_customers;
-  const canChangePaymentDate = me.is_dealer || me.rights.can_change_payment_date;
+  const fullAccess = isFullDealerAccess(me);
+  const showCustomers = fullAccess || canSeeCustomers(me.rights);
+  const canCollect = fullAccess || me.rights.can_collect_payments;
+  const canRecharge = fullAccess || me.rights.can_recharge;
+  const canAssign = fullAccess || me.rights.can_manage_employees;
+  const canEdit = fullAccess || me.rights.can_edit_customers;
+  const canDeactivate = fullAccess || me.rights.can_deactivate_customers;
+  const canReactivate = Boolean(me.is_owner_impersonation);
+  const canLedger = fullAccess || me.rights.can_view_ledger;
+  const canExport = fullAccess || me.rights.can_export_customers;
+  const canChangePaymentDate = fullAccess || me.rights.can_change_payment_date;
   const todayStr = localDateString(0);
   const minPayDateStr = localDateString(-7);
 
@@ -133,10 +137,11 @@ export default function DealerCustomersList({
   const [editAreas, setEditAreas] = useState<{ id: string; name: string; city: string }[]>([]);
   const [editSaving, setEditSaving] = useState(false);
 
-  // Deactivate
+  // Deactivate / Reactivate
   const [deactivateRow, setDeactivateRow] = useState<DealerCustomerRow | null>(null);
   const [deactivateReason, setDeactivateReason] = useState("");
   const [deactivating, setDeactivating] = useState(false);
+  const [reactivatingId, setReactivatingId] = useState<string | null>(null);
 
   // Ledger
   const [ledgerRow, setLedgerRow] = useState<DealerCustomerRow | null>(null);
@@ -308,6 +313,20 @@ export default function DealerCustomersList({
       toast.error(err instanceof ApiError ? err.message : "Unable to deactivate customer.");
     } finally {
       setDeactivating(false);
+    }
+  }
+
+  async function handleReactivate(row: DealerCustomerRow) {
+    setReactivatingId(row.customer_id);
+    try {
+      await dealerPortalService.reactivateCustomer(row.customer_id);
+      toast.success(`${row.customer_name} reactivated.`);
+      onChanged?.();
+      void loadRows(search.trim(), show);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Unable to reactivate customer.");
+    } finally {
+      setReactivatingId(null);
     }
   }
 
@@ -521,7 +540,7 @@ export default function DealerCustomersList({
                           >
                             <Eye className="h-3.5 w-3.5" /> Detail
                           </button>
-                          {me.rights.can_collect_payments && (
+                          {canCollect && (
                             <button
                               type="button"
                               onClick={() => open("collect", row)}
@@ -530,7 +549,7 @@ export default function DealerCustomersList({
                               <Wallet className="h-3.5 w-3.5" /> Collect
                             </button>
                           )}
-                          {row.billing_mode === "PREPAID" && me.rights.can_recharge && (
+                          {row.billing_mode === "PREPAID" && canRecharge && (
                             <button
                               type="button"
                               onClick={() => open("recharge", row)}
@@ -567,6 +586,21 @@ export default function DealerCustomersList({
                               className="inline-flex h-8 items-center gap-1 rounded-lg border border-red-500/40 px-2 text-xs text-red-400 hover:bg-red-500/10"
                             >
                               <Ban className="h-3.5 w-3.5" /> Deactivate
+                            </button>
+                          )}
+                          {canReactivate && row.status.startsWith("SUSPENDED") && (
+                            <button
+                              type="button"
+                              onClick={() => void handleReactivate(row)}
+                              disabled={reactivatingId === row.customer_id}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-500/40 px-2 text-xs text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-50"
+                            >
+                              {reactivatingId === row.customer_id ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <RefreshCw className="h-3.5 w-3.5" />
+                              )}
+                              Reactivate
                             </button>
                           )}
                         </div>
@@ -635,7 +669,7 @@ export default function DealerCustomersList({
                     >
                       <Eye className="h-3.5 w-3.5" /> Detail
                     </button>
-                    {me.rights.can_collect_payments && (
+                    {canCollect && (
                       <button
                         onClick={() => open("collect", row)}
                         className="flex h-10 min-w-[110px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-500"
@@ -643,7 +677,7 @@ export default function DealerCustomersList({
                         <Wallet className="h-4 w-4" /> Collect
                       </button>
                     )}
-                    {row.billing_mode === "PREPAID" && me.rights.can_recharge && (
+                    {row.billing_mode === "PREPAID" && canRecharge && (
                       <button
                         onClick={() => open("recharge", row)}
                         className="flex h-10 min-w-[110px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 text-sm font-semibold text-white hover:bg-blue-500"
@@ -676,6 +710,20 @@ export default function DealerCustomersList({
                         className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-red-500/40 px-3 text-xs font-medium text-red-400 hover:bg-red-500/10"
                       >
                         <Ban className="h-3.5 w-3.5" /> Deactivate
+                      </button>
+                    )}
+                    {canReactivate && row.status.startsWith("SUSPENDED") && (
+                      <button
+                        onClick={() => void handleReactivate(row)}
+                        disabled={reactivatingId === row.customer_id}
+                        className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 px-3 text-xs font-medium text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-50"
+                      >
+                        {reactivatingId === row.customer_id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <RefreshCw className="h-3.5 w-3.5" />
+                        )}
+                        Reactivate
                       </button>
                     )}
                   </div>

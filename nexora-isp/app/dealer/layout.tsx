@@ -32,7 +32,7 @@ import ThemeToggle from "@/components/layout/ThemeToggle";
 import ChangePasswordModal from "@/components/ui/ChangePasswordModal";
 import { changePassword, getCurrentSession } from "@/services/auth.service";
 import { clearAuthTokens, getAccessToken, getRefreshToken } from "@/services/auth-storage";
-import { dealerPortalService, type DealerMe } from "@/services/dealer-portal.service";
+import { ALL_DEALER_RIGHTS, dealerPortalService, type DealerMe } from "@/services/dealer-portal.service";
 import { getJumpBanner, popJumpSession, signOutAllStackedSessions } from "@/services/jump-session";
 
 interface NavItem {
@@ -123,6 +123,7 @@ function signOut() {
   window.localStorage.removeItem("nexora_user");
   window.localStorage.removeItem("nexora_organization");
   window.localStorage.removeItem("nexora_role");
+  window.localStorage.removeItem("nexora_effective_role");
 }
 
 export default function DealerLayout({ children }: { children: React.ReactNode }) {
@@ -162,7 +163,14 @@ export default function DealerLayout({ children }: { children: React.ReactNode }
         setOrgName(session.organization.name);
         const summary = await dealerPortalService.getSummary();
         if (!active) return;
-        setMe(summary.me);
+        const resolvedMe: DealerMe = summary.me.is_owner_impersonation
+          ? {
+              ...summary.me,
+              is_dealer: true,
+              rights: { ...ALL_DEALER_RIGHTS, ...summary.me.rights },
+            }
+          : summary.me;
+        setMe(resolvedMe);
         setReady(true);
       } catch {
         signOut();
@@ -183,7 +191,7 @@ export default function DealerLayout({ children }: { children: React.ReactNode }
     );
   }
 
-  const visibleNav = NAV.filter((item) => item.show(me));
+  const visibleNav = me.is_owner_impersonation ? NAV : NAV.filter((item) => item.show(me));
   const isJumped = Boolean(jumpBanner || me.impersonated_by);
   const viewingText = jumpBanner?.viewerLabel || `Viewing as ${me.name}`;
 
@@ -266,7 +274,14 @@ export default function DealerLayout({ children }: { children: React.ReactNode }
       <div className="flex min-w-0 flex-1 flex-col">
         {isJumped && (
           <div className="sticky top-0 z-40 flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/40 bg-amber-500/15 px-4 py-2 text-xs text-amber-100">
-            <span className="font-medium">{viewingText}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-medium">{viewingText}</span>
+              {me.is_owner_impersonation && (
+                <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                  Full Owner/Admin Access
+                </span>
+              )}
+            </div>
             <button
               type="button"
               onClick={() => void handleBackToHome()}

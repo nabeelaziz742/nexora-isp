@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2, MessageSquareWarning, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { useDealerMe } from "@/components/dealers/DealerMeContext";
+import { isFullDealerAccess, useDealerMe } from "@/components/dealers/DealerMeContext";
 import { ApiError } from "@/services/api-error";
 import {
   dealerPortalService,
@@ -30,7 +30,9 @@ function statusBadge(status: string) {
 
 export default function DealerComplaintsPage() {
   const me = useDealerMe();
-  const allowed = me.is_dealer || me.rights.can_manage_complaints;
+  const allowed = isFullDealerAccess(me) || me.rights.can_manage_complaints;
+  const canManageStatus = Boolean(me.is_owner_impersonation);
+  const [managingId, setManagingId] = useState("");
 
   const [rows, setRows] = useState<DealerComplaintRow[]>([]);
   const [customers, setCustomers] = useState<DealerComplaintCustomerOption[]>([]);
@@ -110,6 +112,28 @@ export default function DealerComplaintsPage() {
       toast.error(err instanceof ApiError ? err.message : "Could not log complaint.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleStatusAction(row: DealerComplaintRow, action: "IN_PROGRESS" | "RESOLVE" | "CLOSE") {
+    let resolutionSummary = "";
+    if (action === "RESOLVE") {
+      const promptText = window.prompt(`Resolution summary for ${row.complaint_number}:`, "Issue resolved by ISP team");
+      if (promptText === null) return;
+      resolutionSummary = promptText.trim() || "Issue resolved by ISP team";
+    }
+    setManagingId(row.id);
+    try {
+      const updated = await dealerPortalService.manageComplaint(row.id, {
+        action,
+        ...(action === "RESOLVE" ? { resolution_summary: resolutionSummary } : {}),
+      });
+      setRows((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      toast.success(`Complaint ${updated.complaint_number} updated.`);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Unable to update complaint.");
+    } finally {
+      setManagingId("");
     }
   }
 
@@ -209,6 +233,40 @@ export default function DealerComplaintsPage() {
               {row.resolution_summary && (
                 <div className="mt-2.5 rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-xs text-emerald-300">
                   Resolution: {row.resolution_summary}
+                </div>
+              )}
+              {canManageStatus && !["CLOSED", "CANCELLED"].includes(row.status) && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {["NEW", "OPEN", "ACKNOWLEDGED", "ASSIGNED"].includes(row.status) && (
+                    <button
+                      type="button"
+                      onClick={() => void handleStatusAction(row, "IN_PROGRESS")}
+                      disabled={managingId === row.id}
+                      className="rounded-lg border border-blue-500/30 bg-blue-500/10 px-2.5 py-1 text-xs font-medium text-blue-300 hover:bg-blue-500/20 disabled:opacity-50"
+                    >
+                      Mark In Progress
+                    </button>
+                  )}
+                  {row.status !== "RESOLVED" && row.status !== "CUSTOMER_CONFIRMED" && (
+                    <button
+                      type="button"
+                      onClick={() => void handleStatusAction(row, "RESOLVE")}
+                      disabled={managingId === row.id}
+                      className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                    >
+                      Resolve
+                    </button>
+                  )}
+                  {["RESOLVED", "CUSTOMER_CONFIRMED"].includes(row.status) && (
+                    <button
+                      type="button"
+                      onClick={() => void handleStatusAction(row, "CLOSE")}
+                      disabled={managingId === row.id}
+                      className="rounded-lg border border-[#263142] bg-[#121821] px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-[#1C2431] disabled:opacity-50"
+                    >
+                      Close
+                    </button>
+                  )}
                 </div>
               )}
             </li>

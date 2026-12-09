@@ -209,6 +209,7 @@ export interface DealerCashHandover {
 
 export interface DealerMe {
   is_dealer: boolean;
+  is_owner_impersonation?: boolean;
   employee_id?: string | null;
   name: string;
   impersonated_by?: string | null;
@@ -727,6 +728,13 @@ export const dealerPortalService = {
     );
   },
 
+  reactivateCustomer(customerId: string, reason = "Reactivated by ISP administrator") {
+    return apiRequest<{ detail: string; services: DealerCustomerRow[] }>(
+      `/dealer-portal/customers/${customerId}/reactivate/`,
+      { method: "POST", body: { reason } },
+    );
+  },
+
   getCustomerLedger(customerId: string) {
     return apiRequest<DealerCustomerLedger>(`/dealer-portal/customers/${customerId}/ledger/`);
   },
@@ -849,6 +857,13 @@ export const dealerPortalService = {
     return apiRequest<DealerExpense>("/dealer-portal/expenses/", { method: "POST", body: payload });
   },
 
+  reviewPortalExpense(expenseId: string, decision: "APPROVE" | "REJECT", note = "") {
+    return apiRequest<DealerExpense>(`/dealer-portal/expenses/${expenseId}/review/`, {
+      method: "POST",
+      body: { decision, note },
+    });
+  },
+
   getComplaints(statusFilter = "") {
     const query = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : "";
     return apiRequest<{
@@ -861,6 +876,34 @@ export const dealerPortalService = {
 
   createComplaint(payload: DealerComplaintCreatePayload) {
     return apiRequest<DealerComplaintRow>("/dealer-portal/complaints/", { method: "POST", body: payload });
+  },
+
+  manageComplaint(
+    complaintId: string,
+    payload: {
+      action: "IN_PROGRESS" | "RESOLVE" | "CLOSE" | "CANCELLED";
+      resolution_summary?: string;
+      diagnosis_category?: string;
+      notes?: string;
+    },
+  ) {
+    return apiRequest<DealerComplaintRow>(`/dealer-portal/complaints/${complaintId}/manage/`, {
+      method: "POST",
+      body: payload,
+    });
+  },
+
+  manageRequest(
+    inquiryId: string,
+    payload: {
+      status: "NEW" | "CONTACTED" | "FEASIBILITY_PENDING" | "FEASIBLE" | "NOT_FEASIBLE" | "FOLLOW_UP" | "LOST" | "CANCELLED";
+      notes?: string;
+    },
+  ) {
+    return apiRequest<DealerRequestRow>(`/dealer-portal/requests/${inquiryId}/`, {
+      method: "PATCH",
+      body: payload,
+    });
   },
 
   getAccounts(month?: string) {
