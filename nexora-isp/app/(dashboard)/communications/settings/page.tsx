@@ -140,7 +140,6 @@ export default function CommunicationSettingsPage() {
         <button
           onClick={saveAll}
           disabled={saving}
-          className="flex items-center gap-2 bg-green-500 px-5 py-2 text-sm font-medium text-black hover:bg-green-400 disabled:opacity-50"
           className="flex items-center gap-2 rounded-lg bg-green-500 px-4 py-2 text-sm font-medium text-black hover:bg-green-400 disabled:opacity-50"
         >
           <Save className="h-4 w-4" />
@@ -172,7 +171,6 @@ export default function CommunicationSettingsPage() {
                   <button
                     type="button"
                     onClick={setupWhatsApp}
-                    className="w-full bg-green-500 py-3 text-sm font-medium text-black hover:bg-green-400"
                     className="w-full rounded-lg bg-green-500 px-4 py-2 text-sm font-medium text-black hover:bg-green-400"
                   >
                     Set up WhatsApp
@@ -246,7 +244,6 @@ export default function CommunicationSettingsPage() {
                     whatsapp && handleTestConnection(whatsapp.id)
                   }
                   disabled={!whatsapp}
-                  className="w-full border border-[#202938] bg-[#111827] py-3 text-white hover:border-green-500 disabled:opacity-50"
                   className="w-full rounded-lg border border-[#202938] bg-[#111827] px-4 py-2 text-sm text-white hover:border-green-500 disabled:opacity-50"
                 >
                   Test Connection
@@ -302,7 +299,6 @@ export default function CommunicationSettingsPage() {
                 <button
                   onClick={() => sms && handleTestConnection(sms.id)}
                   disabled={!sms}
-                  className="w-full border border-[#202938] bg-[#111827] py-3 text-white hover:border-amber-500 disabled:opacity-50"
                   className="w-full rounded-lg border border-[#202938] bg-[#111827] px-4 py-2 text-sm text-white hover:border-amber-500 disabled:opacity-50"
                 >
                   Test SMS Provider
@@ -402,7 +398,6 @@ export default function CommunicationSettingsPage() {
                     email && handleTestConnection(email.id)
                   }
                   disabled={!email}
-                  className="w-full border border-[#202938] bg-[#111827] py-3 text-white hover:border-blue-500 disabled:opacity-50"
                   className="w-full rounded-lg border border-[#202938] bg-[#111827] px-4 py-2 text-sm text-white hover:border-blue-500 disabled:opacity-50"
                 >
                   Test SMTP
@@ -506,7 +501,6 @@ export default function CommunicationSettingsPage() {
                 <button
                   onClick={saveAll}
                   disabled={saving}
-                  className="w-full bg-green-500 py-3 text-sm font-semibold text-black transition hover:bg-green-400 disabled:opacity-50"
                   className="w-full rounded-lg bg-green-500 px-4 py-2 text-sm font-semibold text-black transition hover:bg-green-400 disabled:opacity-50"
                 >
                   {saving ? "Saving..." : "Save Communication Settings"}
