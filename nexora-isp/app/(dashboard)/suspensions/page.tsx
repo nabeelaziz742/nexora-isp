@@ -358,7 +358,7 @@ export default function SuspensionsManagementPage() {
 
       {/* Tabs Navigation */}
       <div className="border-b border-slate-800">
-        <div className="flex space-x-8">
+        <div className="flex flex-wrap gap-x-6 gap-y-1">
           <button
             onClick={() => setActiveTab("eligibility")}
             className={`flex items-center gap-2 border-b-2 py-4 text-sm font-medium transition-colors ${

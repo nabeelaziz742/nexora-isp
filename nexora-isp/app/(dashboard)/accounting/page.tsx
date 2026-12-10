@@ -405,8 +405,8 @@ export default function AccountingWorkspacePage() {
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex overflow-x-auto border-b border-slate-800/80 no-scrollbar">
-        <div className="flex gap-1">
+      <div className="border-b border-slate-800/80">
+        <div className="flex flex-wrap gap-1">
           {[
             { key: "overview", label: "Overview & Accounts", icon: Layers },
             { key: "coa", label: "Chart of Accounts", icon: BookOpen },
@@ -425,7 +425,7 @@ export default function AccountingWorkspacePage() {
               <button
                 key={tab.key}
                 onClick={() => setActiveTab(tab.key as TabKey)}
-                className={`flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-3 text-xs font-semibold transition ${
+                className={`flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-xs font-semibold transition ${
                   active
                     ? "border-indigo-500 text-indigo-400 bg-indigo-500/5"
                     : "border-transparent text-slate-400 hover:border-slate-700 hover:text-slate-200"

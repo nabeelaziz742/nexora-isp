@@ -329,8 +329,8 @@ export default function ReportingCenterPage() {
       </div>
 
       {/* Domain Navigation Tabs */}
-      <div className="flex overflow-x-auto border-b border-slate-800 no-scrollbar">
-        <div className="flex gap-1">
+      <div className="border-b border-slate-800">
+        <div className="flex flex-wrap gap-1">
           {[
             { key: "customers", label: "Subscribers & Directory", icon: Users },
             { key: "collections", label: "Collections & Cashier", icon: CircleDollarSign },
@@ -352,7 +352,7 @@ export default function ReportingCenterPage() {
                   setCurrentPage(1);
                   setSearchQuery("");
                 }}
-                className={`flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-3 text-xs font-semibold transition ${
+                className={`flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-xs font-semibold transition ${
                   active
                     ? "border-indigo-500 text-indigo-400 bg-indigo-500/5"
                     : "border-transparent text-slate-400 hover:border-slate-700 hover:text-slate-200"
@@ -371,7 +371,7 @@ export default function ReportingCenterPage() {
         {/* Left: Sub-tabs or Specific Filter Selector */}
         <div className="flex flex-wrap items-center gap-2">
           {activeTab === "customers" && (
-            <div className="flex rounded-xl bg-slate-950 p-1 border border-slate-800">
+            <div className="flex flex-wrap gap-1 rounded-xl bg-slate-950 p-1 border border-slate-800">
               <button
                 onClick={() => setCustomerSubTab("master")}
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
@@ -400,7 +400,7 @@ export default function ReportingCenterPage() {
           )}
 
           {activeTab === "collections" && (
-            <div className="flex rounded-xl bg-slate-950 p-1 border border-slate-800">
+            <div className="flex flex-wrap gap-1 rounded-xl bg-slate-950 p-1 border border-slate-800">
               <button
                 onClick={() => setCollectionSubTab("register")}
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
@@ -421,7 +421,7 @@ export default function ReportingCenterPage() {
           )}
 
           {activeTab === "financials" && (
-            <div className="flex rounded-xl bg-slate-950 p-1 border border-slate-800">
+            <div className="flex flex-wrap gap-1 rounded-xl bg-slate-950 p-1 border border-slate-800">
               <button
                 onClick={() => setFinancialSubTab("pnl")}
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
@@ -450,7 +450,7 @@ export default function ReportingCenterPage() {
           )}
 
           {activeTab === "recovery" && (
-            <div className="flex rounded-xl bg-slate-950 p-1 border border-slate-800">
+            <div className="flex flex-wrap gap-1 rounded-xl bg-slate-950 p-1 border border-slate-800">
               <button
                 onClick={() => setRecoverySubTab("ptp")}
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
@@ -471,7 +471,7 @@ export default function ReportingCenterPage() {
           )}
 
           {activeTab === "sales_inventory" && (
-            <div className="flex rounded-xl bg-slate-950 p-1 border border-slate-800">
+            <div className="flex flex-wrap gap-1 rounded-xl bg-slate-950 p-1 border border-slate-800">
               <button
                 onClick={() => setSalesInvSubTab("inquiries")}
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
