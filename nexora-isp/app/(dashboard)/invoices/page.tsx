@@ -502,9 +502,17 @@ export default function InvoicesPage() {
               Total Collected
             </span>
             <p className="mt-1 font-mono text-base font-bold text-emerald-400">
-              {formatMoney(summary.total_paid, summary.currency)}
+              {formatMoney(
+                summary.total_collected ??
+                  Number(summary.total_paid || 0) + Number(summary.total_advance || 0),
+                summary.currency,
+              )}
             </p>
-            <span className="text-[10px] text-emerald-500/80">{summary.paid_count} fully paid</span>
+            <span className="text-[10px] text-emerald-500/80">
+              {Number(summary.total_advance || 0) > 0
+                ? `${summary.paid_count} paid • incl. advance`
+                : `${summary.paid_count} fully paid`}
+            </span>
           </div>
 
           <div className="border border-[var(--border)] bg-[var(--surface)] p-4">
@@ -561,12 +569,12 @@ export default function InvoicesPage() {
 
           <div className="border border-[var(--border)] bg-[var(--surface)] p-4">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-sky-400">
-              Customer Advance
+              Advance Received
             </span>
             <p className="mt-1 font-mono text-base font-bold text-sky-400">
               {formatMoney(summary.total_advance, summary.currency)}
             </p>
-            <span className="text-[10px] text-[var(--text-muted)]">Applied to next invoices</span>
+            <span className="text-[10px] text-[var(--text-muted)]">Unallocated credit for next invoices</span>
           </div>
         </div>
       )}

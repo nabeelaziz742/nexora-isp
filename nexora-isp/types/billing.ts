@@ -22,6 +22,7 @@ export interface BillingSummary {
   currency: string;
   total_invoiced: string;
   total_paid: string;
+  total_collected?: string;
   total_outstanding: string;
   overdue_outstanding: string;
   collection_rate?: string;

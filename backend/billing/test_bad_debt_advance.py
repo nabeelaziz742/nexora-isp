@@ -395,6 +395,7 @@ class BadDebtAPITests(BillingFixtureMixin, APITestCase):
         summary = self.client.get(reverse("billing-summary")).data
 
         self.assertEqual(Decimal(str(summary["total_advance"])), Decimal("1500.00"))
+        self.assertEqual(Decimal(str(summary["total_collected"])), Decimal("4000.00"))
 
     def test_staff_without_finance_role_cannot_write_off(self):
         staff = User.objects.create_user(

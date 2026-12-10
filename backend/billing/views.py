@@ -335,6 +335,8 @@ class BillingSummaryView(APIView):
         for payment in active_payments:
             total_advance += payment.amount - (payment.allocated_total or Decimal("0.00"))
 
+        total_collected = total_paid + total_advance
+
         collection_rate = (
             (total_paid / total_invoiced * Decimal("100.00")).quantize(Decimal("0.01"))
             if total_invoiced > Decimal("0.00")
@@ -346,6 +348,7 @@ class BillingSummaryView(APIView):
                 "currency": request.organization.currency,
                 "total_invoiced": total_invoiced,
                 "total_paid": total_paid,
+                "total_collected": total_collected,
                 "total_outstanding": total_outstanding,
                 "overdue_outstanding": overdue_outstanding,
                 "collection_rate": collection_rate,
