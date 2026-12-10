@@ -24,6 +24,7 @@ import {
   customersService,
   type CustomerListItem,
   type CustomerServiceStatus,
+  type CustomerSummaryCounts,
   type InternetPackage,
 } from "@/services/customers.service";
 import { geoService, type City, type Area } from "@/services/geo.service";
@@ -49,6 +50,7 @@ export default function CustomersPage() {
   // Pagination States
   const [currentPage, setCurrentPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
+  const [serviceSummary, setServiceSummary] = useState<CustomerSummaryCounts | null>(null);
   const [nextPage, setNextPage] = useState<string | null>(null);
   const [previousPage, setPreviousPage] = useState<string | null>(null);
   const pageSize = 25;
@@ -103,6 +105,7 @@ export default function CustomersPage() {
 
       setCustomers(data.results);
       setTotalCount(data.count);
+      setServiceSummary(data.summary ?? null);
       setNextPage(data.next);
       setPreviousPage(data.previous);
       setCurrentPage(page);
@@ -148,18 +151,19 @@ export default function CustomersPage() {
   };
 
   const stats = useMemo(() => {
-    // Active/Grace/Suspended counts from current page only (approximate for display)
-    const activeServices = customers.filter(
-      (customer) => customer.service_status === "ACTIVE"
-    ).length;
-    const gracePeriod = customers.filter(
-      (customer) => customer.service_status === "GRACE_PERIOD"
-    ).length;
-    const suspended = customers.filter(
-      (customer) =>
-        customer.service_status === "SUSPENDED_NON_PAYMENT" ||
-        customer.service_status === "SUSPENSION_PENDING"
-    ).length;
+    const activeServices =
+      serviceSummary?.active_services ??
+      customers.filter((customer) => customer.service_status === "ACTIVE").length;
+    const gracePeriod =
+      serviceSummary?.grace_period ??
+      customers.filter((customer) => customer.service_status === "GRACE_PERIOD").length;
+    const suspended =
+      serviceSummary?.suspended_services ??
+      customers.filter(
+        (customer) =>
+          customer.service_status === "SUSPENDED_NON_PAYMENT" ||
+          customer.service_status === "SUSPENSION_PENDING"
+      ).length;
 
     return [
       { label: "Total Subscribers", value: totalCount, icon: Users, color: "text-blue-400" },
@@ -167,7 +171,7 @@ export default function CustomersPage() {
       { label: "Grace Period", value: gracePeriod, icon: Wifi, color: "text-amber-400" },
       { label: "Suspended / Pending", value: suspended, icon: Wifi, color: "text-red-400" },
     ];
-  }, [customers, totalCount]);
+  }, [customers, totalCount, serviceSummary]);
 
   const totalPages = Math.ceil(totalCount / pageSize);
 

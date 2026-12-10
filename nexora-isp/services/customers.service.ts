@@ -202,11 +202,18 @@ export interface GetCustomersParams {
   page_size?: number;
 }
 
+export interface CustomerSummaryCounts {
+  active_services: number;
+  grace_period: number;
+  suspended_services: number;
+}
+
 export interface PaginatedCustomerResult {
   results: CustomerListItem[];
   count: number;
   next: string | null;
   previous: string | null;
+  summary?: CustomerSummaryCounts;
 }
 
 interface GetPackagesParams {
@@ -243,11 +250,15 @@ export const customersService = {
       `/customers/${buildQueryString(params as Record<string, string | boolean | undefined>)}`
     );
     if (typeof res === "object" && res !== null && "results" in res) {
+      const paginated = res as PaginatedResponse<CustomerListItem> & {
+        summary?: CustomerSummaryCounts;
+      };
       return {
-        results: (res as PaginatedResponse<CustomerListItem>).results ?? [],
-        count: (res as PaginatedResponse<CustomerListItem>).count ?? 0,
-        next: (res as PaginatedResponse<CustomerListItem>).next ?? null,
-        previous: (res as PaginatedResponse<CustomerListItem>).previous ?? null,
+        results: paginated.results ?? [],
+        count: paginated.count ?? 0,
+        next: paginated.next ?? null,
+        previous: paginated.previous ?? null,
+        summary: paginated.summary,
       };
     }
     // Fallback if API returns unpaginated array
