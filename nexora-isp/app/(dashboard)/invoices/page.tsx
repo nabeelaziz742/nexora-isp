@@ -236,7 +236,8 @@ export default function InvoicesPage() {
 
     try {
       setSubmittingPayment(true);
-      await billingService.recordInvoicePayment(payModalInvoice.id, {
+      const targetId = payModalInvoice.id;
+      await billingService.recordInvoicePayment(targetId, {
         amount: payAmount,
         payment_method: payMethod,
         reference: payReference.trim(),
@@ -248,6 +249,10 @@ export default function InvoicesPage() {
       setPayReference("");
       setPayNotes("");
       await loadData();
+      if (isDetailDrawerOpen && selectedInvoice?.id === targetId) {
+        const refreshed = await billingService.getInvoice(targetId);
+        setSelectedInvoice(refreshed);
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to record payment.");
     } finally {
@@ -265,11 +270,16 @@ export default function InvoicesPage() {
 
     try {
       setSubmittingCancel(true);
-      await billingService.cancelInvoice(cancelModalInvoice.id, cancelReason);
+      const targetId = cancelModalInvoice.id;
+      await billingService.cancelInvoice(targetId, cancelReason);
       toast.success(`Invoice ${cancelModalInvoice.invoice_number} cancelled.`);
       setCancelModalInvoice(null);
       setCancelReason("");
       await loadData();
+      if (isDetailDrawerOpen && selectedInvoice?.id === targetId) {
+        const refreshed = await billingService.getInvoice(targetId);
+        setSelectedInvoice(refreshed);
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to cancel invoice.");
     } finally {
@@ -287,11 +297,16 @@ export default function InvoicesPage() {
 
     try {
       setSubmittingWriteOff(true);
-      await billingService.writeOffInvoice(writeOffModalInvoice.id, writeOffReason);
+      const targetId = writeOffModalInvoice.id;
+      await billingService.writeOffInvoice(targetId, writeOffReason);
       toast.success(`Invoice ${writeOffModalInvoice.invoice_number} written off as bad debt.`);
       setWriteOffModalInvoice(null);
       setWriteOffReason("");
       await loadData();
+      if (isDetailDrawerOpen && selectedInvoice?.id === targetId) {
+        const refreshed = await billingService.getInvoice(targetId);
+        setSelectedInvoice(refreshed);
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to write off invoice.");
     } finally {
@@ -305,7 +320,8 @@ export default function InvoicesPage() {
 
     try {
       setSubmittingRecovery(true);
-      await billingService.recoverBadDebt(recoverModalInvoice.id, {
+      const targetId = recoverModalInvoice.id;
+      await billingService.recoverBadDebt(targetId, {
         amount: recoverAmount,
         payment_method: recoverMethod,
         reference: recoverReference.trim(),
@@ -317,6 +333,10 @@ export default function InvoicesPage() {
       setRecoverReference("");
       setRecoverNotes("");
       await loadData();
+      if (isDetailDrawerOpen && selectedInvoice?.id === targetId) {
+        const refreshed = await billingService.getInvoice(targetId);
+        setSelectedInvoice(refreshed);
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to record recovery.");
     } finally {
@@ -359,7 +379,7 @@ export default function InvoicesPage() {
       setSelectedCustomerId("");
       setSelectedServiceId("");
       setCustomLineItems([{ description: "Monthly Broadband Service", amount: "", quantity: 1 }]);
-      await loadData();
+      await loadData(1);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to generate custom invoice.");
     } finally {
@@ -379,7 +399,7 @@ export default function InvoicesPage() {
         `Monthly Run: ${res.generated_invoices} generated, ${res.skipped_existing_invoices} skipped, ${res.failed_services} failed.`
       );
       setIsMonthlyRunOpen(false);
-      await loadData();
+      await loadData(1);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to execute monthly billing run.");
     } finally {

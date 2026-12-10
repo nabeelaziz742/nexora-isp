@@ -136,7 +136,7 @@ export default function RecoveryAllocationsPage() {
       });
 
       setStatusModalAllocation(null);
-      loadAllocations();
+      await loadAllocations();
     } catch (err) {
       setStatusModalError(
         err instanceof ApiError
@@ -175,7 +175,7 @@ export default function RecoveryAllocationsPage() {
       });
 
       setReassignModalAllocation(null);
-      loadAllocations();
+      await loadAllocations();
     } catch (err) {
       setReassignModalError(
         err instanceof ApiError

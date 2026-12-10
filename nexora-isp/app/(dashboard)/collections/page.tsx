@@ -184,7 +184,7 @@ export default function CollectionsPage() {
       setReversalTarget(null);
       setReversalReason("");
       setReversalReference("");
-      await loadPayments();
+      await loadPayments(currentPage);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to reverse payment.");
     } finally {
@@ -277,7 +277,7 @@ export default function CollectionsPage() {
       setCollectAmount("");
       setCollectReference("");
       setCollectNotes("");
-      await loadPayments();
+      await loadPayments(1);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to record collection.");
     } finally {

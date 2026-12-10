@@ -127,7 +127,7 @@ export default function DefaultersManagementPage() {
       });
 
       setSelectedDefaulter(null);
-      loadDefaulters();
+      await loadDefaulters();
     } catch (err) {
       setModalError(
         err instanceof ApiError

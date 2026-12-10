@@ -200,9 +200,11 @@ export default function CustomerDetailPage() {
   const [returnCondition, setReturnCondition] = useState<ReturnCondition>("GOOD");
   const [returnNotes, setReturnNotes] = useState<string>("");
 
-  const loadCustomerData = useCallback(async () => {
+  const loadCustomerData = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) {
+        setLoading(true);
+      }
       setError(null);
 
       const [customerData, pkgData] = await Promise.all([
@@ -214,48 +216,58 @@ export default function CustomerDetailPage() {
       setPackages(pkgData);
 
       if (customerData.service_accounts.length > 0) {
-        setSelectedServiceId(customerData.service_accounts[0].id);
-        setTargetPackageId(customerData.service_accounts[0].internet_package.id);
+        setSelectedServiceId((prev) =>
+          prev && customerData.service_accounts.some((s) => s.id === prev)
+            ? prev
+            : customerData.service_accounts[0].id
+        );
+        setTargetPackageId((prev) => prev || customerData.service_accounts[0].internet_package.id);
       }
 
-      // Load optional contextual data asynchronously
-      void Promise.allSettled([
-        billingService.getInvoices({ customer_id: customerId }),
-        billingService.getPayments({ customer_id: customerId }),
-        billingService.getLedger({ customer_id: customerId }),
-        supportService.getComplaints(),
-        networkService.getProvisioningRequests({ search: customerData.customer_number }),
-        inventoryService.getDevices(),
-      ]).then(([invoicesRes, paymentsRes, ledgerRes, complaintsRes, provRes, devicesRes]) => {
-        if (invoicesRes.status === "fulfilled") {
-          setInvoices(invoicesRes.value);
-        }
-        if (paymentsRes.status === "fulfilled") {
-          setPayments(paymentsRes.value);
-        }
-        if (ledgerRes.status === "fulfilled") {
-          setLedger(ledgerRes.value);
-        }
-        if (complaintsRes.status === "fulfilled") {
-          setComplaints(complaintsRes.value.filter((c) => c.customer_id === customerId));
-        }
-        if (provRes.status === "fulfilled") {
-          setProvisioningRequests(provRes.value);
-        }
-        if (devicesRes.status === "fulfilled") {
-          setAvailableDevices(devicesRes.value.filter((d) => d.status === "AVAILABLE"));
-        }
-      });
+      // Load contextual billing, support, provisioning, and inventory state before resolving
+      // so post-mutation awaits leave all badges, ledger, and stats fresh.
+      const [invoicesRes, paymentsRes, ledgerRes, complaintsRes, provRes, devicesRes] =
+        await Promise.allSettled([
+          billingService.getInvoices({ customer_id: customerId }),
+          billingService.getPayments({ customer_id: customerId }),
+          billingService.getLedger({ customer_id: customerId }),
+          supportService.getComplaints(),
+          networkService.getProvisioningRequests({ search: customerData.customer_number }),
+          inventoryService.getDevices(),
+        ]);
+
+      if (invoicesRes.status === "fulfilled") {
+        setInvoices(invoicesRes.value);
+      }
+      if (paymentsRes.status === "fulfilled") {
+        setPayments(paymentsRes.value);
+      }
+      if (ledgerRes.status === "fulfilled") {
+        setLedger(ledgerRes.value);
+      }
+      if (complaintsRes.status === "fulfilled") {
+        setComplaints(complaintsRes.value.filter((c) => c.customer_id === customerId));
+      }
+      if (provRes.status === "fulfilled") {
+        setProvisioningRequests(provRes.value);
+      }
+      if (devicesRes.status === "fulfilled") {
+        setAvailableDevices(devicesRes.value.filter((d) => d.status === "AVAILABLE"));
+      }
     } catch (requestError) {
       console.error("Failed to load customer 360 detail:", requestError);
-      setCustomer(null);
+      if (!silent) {
+        setCustomer(null);
+      }
       setError(
         requestError instanceof Error
           ? requestError.message
           : "Unable to load customer record."
       );
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, [customerId]);
 
@@ -283,6 +295,7 @@ export default function CustomerDetailPage() {
           ? "Customer account activated"
           : "Customer account deactivated"
       );
+      await loadCustomerData(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to toggle status");
     } finally {
@@ -298,7 +311,7 @@ export default function CustomerDetailPage() {
       await networkService.requestSuspension(selectedServiceId);
       setIsSuspendModalOpen(false);
       toast.success("Service suspension requested. Provisioning state is pending.");
-      await loadCustomerData();
+      await loadCustomerData(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Suspension request failed");
     } finally {
@@ -314,7 +327,7 @@ export default function CustomerDetailPage() {
       await networkService.requestRestore(selectedServiceId);
       setIsRestoreModalOpen(false);
       toast.success("Service restoration requested. Provisioning state is pending.");
-      await loadCustomerData();
+      await loadCustomerData(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Restore request failed");
     } finally {
@@ -328,7 +341,7 @@ export default function CustomerDetailPage() {
       setActionLoading(true);
       await networkService.retryProvisioningRequest(request.id);
       toast.success("Sent to the router again.");
-      await loadCustomerData();
+      await loadCustomerData(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Retry failed");
     } finally {
@@ -371,7 +384,7 @@ export default function CustomerDetailPage() {
     setActionLoading(false);
     if (ok) {
       toast.success("Proof attached.");
-      await loadCustomerData();
+      await loadCustomerData(true);
     }
   };
 
@@ -401,7 +414,7 @@ export default function CustomerDetailPage() {
           `Recharged until ${formatDate(result.new_expiry_date)}${result.restored ? ". Restore sent to the router." : "."}`,
         );
       }
-      await loadCustomerData();
+      await loadCustomerData(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Recharge failed");
     } finally {
@@ -424,7 +437,7 @@ export default function CustomerDetailPage() {
           ? "Service switched to prepaid recharge."
           : "Service switched to monthly billing.",
       );
-      await loadCustomerData();
+      await loadCustomerData(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Billing mode change failed");
     } finally {
@@ -440,7 +453,7 @@ export default function CustomerDetailPage() {
       await networkService.requestPackageChange(selectedServiceId, targetPackageId);
       setIsChangePackageModalOpen(false);
       toast.success("Package change requested successfully.");
-      await loadCustomerData();
+      await loadCustomerData(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Package change request failed");
     } finally {
@@ -461,7 +474,7 @@ export default function CustomerDetailPage() {
       setSelectedDeviceId("");
       setDeviceNotes("");
       toast.success("Inventory device assigned successfully.");
-      await loadCustomerData();
+      await loadCustomerData(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Device assignment failed");
     } finally {
@@ -479,7 +492,7 @@ export default function CustomerDetailPage() {
       setReturnNotes("");
       setReturnCondition("GOOD");
       toast.success("Device returned and unassigned from service.");
-      await loadCustomerData();
+      await loadCustomerData(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Device return failed");
     } finally {
@@ -1516,6 +1529,7 @@ export default function CustomerDetailPage() {
             setCustomer(updated);
             setIsEditModalOpen(false);
             toast.success("Customer profile updated successfully.");
+            await loadCustomerData(true);
           }}
         />
       )}
@@ -2006,7 +2020,7 @@ export default function CustomerDetailPage() {
                   setCollectPayRef("");
                   setCollectPayNotes("");
                   setCollectPayProof(null);
-                  await loadCustomerData();
+                  await loadCustomerData(true);
                 } catch (err) {
                   toast.error(err instanceof Error ? err.message : "Payment recording failed");
                 } finally {
