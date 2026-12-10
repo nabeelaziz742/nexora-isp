@@ -189,11 +189,22 @@ class CommunicationDispatcher:
             ]
         )
 
-        CommunicationLog.objects.filter(queue=queue).update(
+        updated = CommunicationLog.objects.filter(queue=queue).update(
             status=CommunicationLog.Status.SENT,
             provider_message_id=result.get("provider_message_id", ""),
             provider_response=str(result.get("response", {})),
         )
+        if not updated:
+            CommunicationLog.objects.create(
+                organization=queue.organization,
+                queue=queue,
+                recipient=queue.recipient,
+                subject=queue.rendered_subject,
+                message=queue.rendered_body,
+                status=CommunicationLog.Status.SENT,
+                provider_message_id=result.get("provider_message_id", ""),
+                provider_response=str(result.get("response", {})),
+            )
 
         logger.info("Communication %s accepted by provider.", queue.id)
         return True
@@ -238,13 +249,26 @@ class CommunicationDispatcher:
             ]
         )
 
-        CommunicationLog.objects.filter(queue=queue).update(
+        updated = CommunicationLog.objects.filter(queue=queue).update(
             status=CommunicationLog.Status.FAILED,
             retry_count=queue.attempts,
             last_retry_at=now,
             error_message=queue.last_error,
             provider_response=str(queue.provider_response),
         )
+        if not updated:
+            CommunicationLog.objects.create(
+                organization=queue.organization,
+                queue=queue,
+                recipient=queue.recipient,
+                subject=queue.rendered_subject,
+                message=queue.rendered_body,
+                status=CommunicationLog.Status.FAILED,
+                retry_count=queue.attempts,
+                last_retry_at=now,
+                error_message=queue.last_error,
+                provider_response=str(queue.provider_response),
+            )
 
         logger.error(
             "Communication %s failed: %s",

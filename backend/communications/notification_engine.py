@@ -353,6 +353,7 @@ def dispatch_notification_event(
     event_type: str,
     context: dict,
     preferred_channel: str | None = None,
+    notification_job_id: str | None = None,
 ) -> dict:
     """
     Dispatches notifications across enabled customer channels for any system event.
@@ -368,6 +369,8 @@ def dispatch_notification_event(
         **context,
     }
     json_safe_payload = make_json_safe(enriched_context)
+    if notification_job_id:
+        json_safe_payload["notification_job_id"] = str(notification_job_id)
 
     # Retrieve customer notification preference
     pref, _ = NotificationPreference.objects.get_or_create(
@@ -452,6 +455,15 @@ def dispatch_notification_event(
                 NotificationEvent.SERVICE_SUSPENDED,
                 NotificationEvent.SERVICE_RESTORED,
             ] else 3,
+        )
+        CommunicationLog.objects.create(
+            organization=organization,
+            queue=queue_item,
+            recipient=recipient,
+            subject=rendered_subject,
+            message=rendered_body,
+            status=CommunicationLog.Status.PENDING,
+            provider_response="Queued for dispatch",
         )
 
         # Dispatch immediately

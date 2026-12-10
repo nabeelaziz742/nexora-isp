@@ -1,18 +1,79 @@
 import { apiClient } from "@/services/api-client";
 
+export interface CommunicationProviderDetail {
+  provider_type: "WHATSAPP" | "SMS" | "EMAIL";
+  label: string;
+  name: string;
+  is_connected: boolean;
+  status: string;
+  last_health_check: string | null;
+  messages_count: number;
+}
+
+export interface CommunicationUsageItem {
+  name: string;
+  count: number;
+  value: number;
+}
+
+export interface CommunicationTrendPoint {
+  day: string;
+  date: string;
+  messages: number;
+}
+
+export interface CommunicationRecentActivityItem {
+  id: string;
+  customer: string;
+  type: string;
+  provider: string;
+  status: string;
+  created_at: string;
+}
+
+export interface CommunicationRecentBroadcastItem {
+  title: string;
+  audience: string;
+  status: string;
+  created_at: string;
+}
+
+export interface CommunicationDashboardScheduleItem {
+  id: string;
+  title: string;
+  frequency: string;
+  next_run: string | null;
+  last_run: string | null;
+  is_enabled: boolean;
+}
+
 export interface CommunicationDashboard {
   messages_today: number;
   delivered: number;
+  accepted?: number;
   failed: number;
   pending: number;
   scheduled_jobs: number;
   templates: number;
   success_rate: number;
+  broadcasts_this_month?: number;
+  automations?: {
+    active: number;
+    disabled: number;
+    executed_today: number;
+    queued: number;
+  };
   providers: {
     whatsapp: boolean;
     sms: boolean;
     email: boolean;
   };
+  provider_details?: CommunicationProviderDetail[];
+  usage_distribution?: CommunicationUsageItem[];
+  delivery_trend?: CommunicationTrendPoint[];
+  recent_activity?: CommunicationRecentActivityItem[];
+  recent_broadcasts?: CommunicationRecentBroadcastItem[];
+  schedules?: CommunicationDashboardScheduleItem[];
 }
 
 export interface CommunicationProvider {
@@ -111,6 +172,13 @@ export const communicationsService = {
   getSchedules() {
     return apiClient.get(
       "/communications/schedules/",
+    );
+  },
+
+  updateSchedule(id: string, data: Partial<{ is_enabled: boolean; frequency: string; next_run: string }>) {
+    return apiClient.patch<CommunicationDashboardScheduleItem>(
+      `/communications/schedules/${id}/`,
+      data,
     );
   },
 

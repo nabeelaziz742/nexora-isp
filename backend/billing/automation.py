@@ -249,6 +249,7 @@ def _deliver_invoice_notification(
             customer=service_account.customer,
             event_type=communication_event,
             preferred_channel=notification_job.channel,
+            notification_job_id=str(notification_job.id),
             context={
                 "invoice_number": invoice.invoice_number,
                 "billing_month": invoice.billing_period_start.strftime("%B %Y"),
