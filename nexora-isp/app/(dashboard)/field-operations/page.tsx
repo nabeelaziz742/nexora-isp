@@ -160,6 +160,14 @@ export default function FieldOperationsPage() {
 
   const [showCreate, setShowCreate] = useState(false);
 
+  const [actionModal, setActionModal] = useState<{
+    type: "ASSIGN" | "DISPATCH" | "ONSITE" | "COMPLETE";
+    workOrder: WorkOrder;
+  } | null>(null);
+  const [modalTechnicianId, setModalTechnicianId] = useState("");
+  const [modalNotes, setModalNotes] = useState("");
+  const [modalError, setModalError] = useState("");
+
   const [complaintId, setComplaintId] = useState("");
   const [incidentId, setIncidentId] = useState("");
   const [workType, setWorkType] =
@@ -425,123 +433,76 @@ export default function FieldOperationsPage() {
     }
   }
 
-  async function handleAssign(workOrder: WorkOrder) {
-    const technicianId = window.prompt(
-      [
-        "Enter technician ID:",
-        "",
-        ...technicians.map(
-          (technician) =>
-            `${technician.full_name || technician.email} — ${technician.id}`,
-        ),
-      ].join("\n"),
-    );
-
-    if (!technicianId?.trim()) {
-      return;
-    }
-
-    try {
-      setActionId(workOrder.id);
-      setError("");
-
-      await fieldOperationsService.assignTechnician(
-        workOrder.id,
-        technicianId.trim(),
-      );
-
-      await loadData(true);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to assign technician.",
-      );
-    } finally {
-      setActionId(null);
-    }
-  }
-
-  async function handleDispatch(workOrder: WorkOrder) {
-    const notes =
-      window.prompt(
-        "Dispatch notes:",
-      )?.trim() ?? "";
-
-    try {
-      setActionId(workOrder.id);
-      setError("");
-
-      await fieldOperationsService.dispatchWorkOrder(
-        workOrder.id,
-        notes,
-      );
-
-      await loadData(true);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to dispatch field job.",
-      );
-    } finally {
-      setActionId(null);
-    }
-  }
-
-  async function handleOnsite(workOrder: WorkOrder) {
-    const notes =
-      window.prompt(
-        "Onsite notes:",
-      )?.trim() ?? "";
-
-    try {
-      setActionId(workOrder.id);
-      setError("");
-
-      await fieldOperationsService.markOnsite(
-        workOrder.id,
-        notes,
-      );
-
-      await loadData(true);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to mark job onsite.",
-      );
-    } finally {
-      setActionId(null);
-    }
-  }
-
-  async function handleComplete(
+  function openActionModal(
+    type: "ASSIGN" | "DISPATCH" | "ONSITE" | "COMPLETE",
     workOrder: WorkOrder,
   ) {
-    const notes = window.prompt(
-      "Completion notes are required:",
-    );
+    setModalError("");
+    setModalNotes("");
+    setModalTechnicianId(technicians[0]?.id ?? "");
+    setActionModal({ type, workOrder });
+  }
 
-    if (!notes?.trim()) {
+  function closeActionModal() {
+    if (actionId) {
+      return;
+    }
+    setActionModal(null);
+    setModalError("");
+    setModalNotes("");
+  }
+
+  async function handleActionModalSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!actionModal) return;
+
+    const { type, workOrder } = actionModal;
+    const trimmedNotes = modalNotes.trim();
+
+    if (type === "ASSIGN" && !modalTechnicianId) {
+      setModalError("Please select a technician.");
+      return;
+    }
+    if (type === "COMPLETE" && !trimmedNotes) {
+      setModalError("Resolution notes are required to complete a work order.");
       return;
     }
 
     try {
       setActionId(workOrder.id);
+      setModalError("");
       setError("");
 
-      await fieldOperationsService.completeWorkOrder(
-        workOrder.id,
-        notes.trim(),
-      );
+      if (type === "ASSIGN") {
+        await fieldOperationsService.assignTechnician(
+          workOrder.id,
+          modalTechnicianId,
+        );
+      } else if (type === "DISPATCH") {
+        await fieldOperationsService.dispatchWorkOrder(
+          workOrder.id,
+          trimmedNotes,
+        );
+      } else if (type === "ONSITE") {
+        await fieldOperationsService.markOnsite(
+          workOrder.id,
+          trimmedNotes,
+        );
+      } else {
+        await fieldOperationsService.completeWorkOrder(
+          workOrder.id,
+          trimmedNotes,
+        );
+      }
 
+      setActionModal(null);
+      setModalNotes("");
       await loadData(true);
     } catch (err) {
-      setError(
+      setModalError(
         err instanceof Error
           ? err.message
-          : "Unable to complete field job.",
+          : "Unable to update field work order.",
       );
     } finally {
       setActionId(null);
@@ -816,9 +777,9 @@ export default function FieldOperationsPage() {
                         <button
                           type="button"
                           onClick={() =>
-                            void handleAssign(workOrder)
+                            openActionModal("ASSIGN", workOrder)
                           }
-                          className="border border-blue-500/50 px-3 py-2 text-[11px] text-blue-400 transition hover:bg-blue-500/10"
+                          className="border border-blue-500/50 px-3 py-1.5 text-xs text-blue-400 transition hover:bg-blue-500/10"
                         >
                           Assign Technician
                         </button>
@@ -830,37 +791,37 @@ export default function FieldOperationsPage() {
                         <button
                           type="button"
                           onClick={() =>
-                            void handleDispatch(workOrder)
+                            openActionModal("DISPATCH", workOrder)
                           }
-                          className="border border-violet-500/50 px-3 py-2 text-[11px] text-violet-400 transition hover:bg-violet-500/10"
+                          className="border border-violet-500/50 px-3 py-1.5 text-xs text-violet-400 transition hover:bg-violet-500/10"
                         >
                           Dispatch
                         </button>
                       ) : null}
 
                       {actionId !== workOrder.id
-                      && isTechnician
+                      && (isManagement || isTechnician)
                       && workOrder.status === "DISPATCHED" ? (
                         <button
                           type="button"
                           onClick={() =>
-                            void handleOnsite(workOrder)
+                            openActionModal("ONSITE", workOrder)
                           }
-                          className="border border-cyan-500/50 px-3 py-2 text-[11px] text-cyan-400 transition hover:bg-cyan-500/10"
+                          className="border border-cyan-500/50 px-3 py-1.5 text-xs text-cyan-400 transition hover:bg-cyan-500/10"
                         >
                           Mark Onsite
                         </button>
                       ) : null}
 
                       {actionId !== workOrder.id
-                      && isTechnician
+                      && (isManagement || isTechnician)
                       && workOrder.status === "ONSITE" ? (
                         <button
                           type="button"
                           onClick={() =>
-                            void handleComplete(workOrder)
+                            openActionModal("COMPLETE", workOrder)
                           }
-                          className="border border-emerald-500/50 px-3 py-2 text-[11px] text-emerald-400 transition hover:bg-emerald-500/10"
+                          className="border border-emerald-500/50 px-3 py-1.5 text-xs text-emerald-400 transition hover:bg-emerald-500/10"
                         >
                           Complete Job
                         </button>
@@ -870,17 +831,6 @@ export default function FieldOperationsPage() {
                       && workOrder.status === "COMPLETED" ? (
                         <span className="text-[11px] text-emerald-400">
                           Completed
-                        </span>
-                      ) : null}
-
-                      {actionId !== workOrder.id
-                      && isManagement
-                      && (
-                        workOrder.status === "DISPATCHED"
-                        || workOrder.status === "ONSITE"
-                      ) ? (
-                        <span className="text-[11px] text-slate-500">
-                          Technician in progress
                         </span>
                       ) : null}
                     </td>
@@ -1128,6 +1078,131 @@ export default function FieldOperationsPage() {
                   )}
 
                   Create & Assign Job
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      {actionModal ? (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4">
+          <div className="w-full max-w-md border border-[#202938] bg-[#0D1117]">
+            <div className="flex items-center justify-between border-b border-[#202938] px-5 py-4">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-100">
+                  {actionModal.type === "ASSIGN"
+                    ? "Assign Technician"
+                    : actionModal.type === "DISPATCH"
+                      ? "Dispatch Work Order"
+                      : actionModal.type === "ONSITE"
+                        ? "Mark Work Order Onsite"
+                        : "Complete Work Order"}
+                </h2>
+                <p className="mt-1 text-xs text-slate-400">
+                  {actionModal.workOrder.work_order_number} — {actionModal.workOrder.title}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={closeActionModal}
+                disabled={Boolean(actionId)}
+                className="text-slate-500 hover:text-slate-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleActionModalSubmit} className="space-y-4 p-5">
+              {modalError ? (
+                <div className="border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+                  {modalError}
+                </div>
+              ) : null}
+
+              <div className="border border-[#202938] bg-[#090D13] px-3 py-2 text-xs text-slate-400">
+                <div className="flex justify-between">
+                  <span>Subscriber:</span>
+                  <span className="text-slate-200">{actionModal.workOrder.customer_name ?? "—"}</span>
+                </div>
+                {actionModal.workOrder.assigned_technician_name ? (
+                  <div className="mt-1 flex justify-between">
+                    <span>Technician:</span>
+                    <span className="text-slate-200">{actionModal.workOrder.assigned_technician_name}</span>
+                  </div>
+                ) : null}
+              </div>
+
+              {actionModal.type === "ASSIGN" ? (
+                <div>
+                  <label className="text-[10px] uppercase tracking-[0.12em] text-slate-500">
+                    Technician *
+                  </label>
+                  <select
+                    required
+                    value={modalTechnicianId}
+                    onChange={(event) => setModalTechnicianId(event.target.value)}
+                    className="mt-2 h-10 w-full border border-[#202938] bg-[#090D13] px-3 text-xs text-slate-200 outline-none focus:border-blue-500"
+                  >
+                    <option value="">Select technician...</option>
+                    {technicians.map((technician) => (
+                      <option key={technician.id} value={technician.id}>
+                        {technician.full_name || technician.email} ({technician.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <label className="text-[10px] uppercase tracking-[0.12em] text-slate-500">
+                    {actionModal.type === "COMPLETE"
+                      ? "Resolution Notes *"
+                      : actionModal.type === "DISPATCH"
+                        ? "Dispatch Notes (optional)"
+                        : "Onsite Arrival Notes (optional)"}
+                  </label>
+                  <textarea
+                    required={actionModal.type === "COMPLETE"}
+                    rows={4}
+                    value={modalNotes}
+                    onChange={(event) => setModalNotes(event.target.value)}
+                    placeholder={
+                      actionModal.type === "COMPLETE"
+                        ? "Describe the work completed and resolution details..."
+                        : actionModal.type === "DISPATCH"
+                          ? "Optional dispatch instructions for the technician..."
+                          : "Optional onsite arrival notes..."
+                    }
+                    className="mt-2 w-full resize-none border border-[#202938] bg-[#090D13] p-3 text-xs text-slate-200 outline-none focus:border-blue-500"
+                  />
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#202938] pt-4">
+                <button
+                  type="button"
+                  onClick={closeActionModal}
+                  disabled={Boolean(actionId)}
+                  className="h-9 rounded-lg border border-[#202938] px-4 text-xs text-slate-400 hover:text-white"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={Boolean(actionId)}
+                  className="flex h-9 items-center gap-2 rounded-lg bg-blue-600 px-4 text-xs font-medium text-white hover:bg-blue-500 disabled:opacity-50"
+                >
+                  {actionId ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : null}
+                  {actionModal.type === "ASSIGN"
+                    ? "Assign Technician"
+                    : actionModal.type === "DISPATCH"
+                      ? "Confirm Dispatch"
+                      : actionModal.type === "ONSITE"
+                        ? "Confirm Onsite"
+                        : "Complete Work Order"}
                 </button>
               </div>
             </form>
