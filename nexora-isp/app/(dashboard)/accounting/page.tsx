@@ -1808,43 +1808,90 @@ function NewJournalEntryModal({
   const [lines, setLines] = useState<
     Array<{ account_id: string; debit: string; credit: string; description: string }>
   >([
-    { account_id: accounts[0]?.id || "", debit: "0", credit: "0", description: "" },
-    { account_id: accounts[1]?.id || "", debit: "0", credit: "0", description: "" },
+    { account_id: accounts[0]?.id || "", debit: "", credit: "", description: "" },
+    { account_id: accounts[1]?.id || accounts[0]?.id || "", debit: "", credit: "", description: "" },
   ]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const totalDebit = useMemo(() => {
-    return lines.reduce((acc, curr) => acc + (Number(curr.debit) || 0), 0);
+    return lines.reduce((acc, curr) => acc + (parseFloat(curr.debit) || 0), 0);
   }, [lines]);
 
   const totalCredit = useMemo(() => {
-    return lines.reduce((acc, curr) => acc + (Number(curr.credit) || 0), 0);
+    return lines.reduce((acc, curr) => acc + (parseFloat(curr.credit) || 0), 0);
   }, [lines]);
 
   const isBalanced = useMemo(() => {
-    return totalDebit > 0 && Math.abs(totalDebit - totalCredit) < 0.001;
-  }, [totalDebit, totalCredit]);
+    if (lines.length < 2) return false;
+    return totalDebit > 0 && Math.abs(totalDebit - totalCredit) < 0.005;
+  }, [lines.length, totalDebit, totalCredit]);
 
-  const handleLineChange = (index: number, field: string, val: string) => {
-    const next = [...lines];
-    next[index] = { ...next[index], [field]: val };
-    setLines(next);
+  const canPost = useMemo(() => {
+    return isBalanced && narration.trim().length > 0 && !submitting;
+  }, [isBalanced, narration, submitting]);
+
+  const handleLineChange = (index: number, field: "account_id" | "description", val: string) => {
+    setLines((prev) =>
+      prev.map((item, idx) => (idx === index ? { ...item, [field]: val } : item)),
+    );
+  };
+
+  const handleAmountChange = (index: number, side: "debit" | "credit", rawVal: string) => {
+    const cleaned = rawVal.replace(/,/g, "").trim();
+    if (cleaned !== "" && !/^\d*(?:\.\d{0,2})?$/.test(cleaned)) {
+      return;
+    }
+    const opposite: "debit" | "credit" = side === "debit" ? "credit" : "debit";
+    const numeric = parseFloat(cleaned);
+    setLines((prev) =>
+      prev.map((item, idx) => {
+        if (idx !== index) return item;
+        return {
+          ...item,
+          [side]: cleaned,
+          [opposite]: Number.isFinite(numeric) && numeric > 0 ? "" : item[opposite],
+        };
+      }),
+    );
   };
 
   const handleAddLine = () => {
-    setLines([...lines, { account_id: accounts[0]?.id || "", debit: "0", credit: "0", description: "" }]);
+    setLines((prev) => [
+      ...prev,
+      { account_id: accounts[0]?.id || "", debit: "", credit: "", description: "" },
+    ]);
   };
 
   const handleRemoveLine = (idx: number) => {
-    if (lines.length <= 2) return;
-    setLines(lines.filter((_, i) => i !== idx));
+    setLines((prev) => (prev.length <= 2 ? prev : prev.filter((_, i) => i !== idx)));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (lines.length < 2) {
+      setError("A double-entry journal entry requires at least two line items.");
+      return;
+    }
+    if (!narration.trim()) {
+      setError("Narration is required.");
+      return;
+    }
     if (!isBalanced) {
-      setError(`Journal entry is unbalanced. Total Debit (${totalDebit}) != Total Credit (${totalCredit}).`);
+      setError(`Journal entry is unbalanced. Total Debit (${totalDebit.toFixed(2)}) != Total Credit (${totalCredit.toFixed(2)}).`);
+      return;
+    }
+    const payloadLines = lines.map((l) => ({
+      account_id: l.account_id,
+      debit: parseFloat(l.debit) || 0,
+      credit: parseFloat(l.credit) || 0,
+      description: l.description,
+    }));
+    const invalidLine = payloadLines.findIndex(
+      (l) => !l.account_id || l.debit < 0 || l.credit < 0 || (l.debit <= 0 && l.credit <= 0) || (l.debit > 0 && l.credit > 0),
+    );
+    if (invalidLine !== -1) {
+      setError(`Line ${invalidLine + 1} must select an account and have either a positive Debit or a positive Credit amount.`);
       return;
     }
     setSubmitting(true);
@@ -1852,13 +1899,8 @@ function NewJournalEntryModal({
     try {
       await accountingService.createJournalEntry({
         date: txnDate,
-        narration,
-        lines: lines.map((l) => ({
-          account_id: l.account_id,
-          debit: Number(l.debit) || 0,
-          credit: Number(l.credit) || 0,
-          description: l.description,
-        })),
+        narration: narration.trim(),
+        lines: payloadLines,
       });
       onSuccess();
     } catch (err: unknown) {
@@ -1870,7 +1912,7 @@ function NewJournalEntryModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-      <div className="w-full max-w-3xl rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl space-y-4">
+      <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-5 sm:p-6 shadow-2xl space-y-4">
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <h3 className="text-base font-bold text-white flex items-center gap-2">
             <FileCheck className="h-5 w-5 text-indigo-400" /> Post Balanced Double-Entry Journal
@@ -1887,7 +1929,7 @@ function NewJournalEntryModal({
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="text-slate-400 block mb-1 font-medium">Transaction Date</label>
               <input
@@ -1898,7 +1940,7 @@ function NewJournalEntryModal({
                 className="w-full rounded-xl border border-slate-800 bg-slate-950 p-2.5 text-white focus:border-indigo-500 focus:outline-none"
               />
             </div>
-            <div className="col-span-2">
+            <div className="sm:col-span-2">
               <label className="text-slate-400 block mb-1 font-medium">Narration</label>
               <input
                 type="text"
@@ -1923,13 +1965,24 @@ function NewJournalEntryModal({
               </button>
             </div>
 
-            <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+            <div className="hidden sm:grid sm:grid-cols-12 gap-2 px-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              <span className="col-span-4">Account</span>
+              <span className="col-span-3">Line Memo</span>
+              <span className="col-span-2 text-right">Debit</span>
+              <span className="col-span-2 text-right">Credit</span>
+              <span className="col-span-1" />
+            </div>
+
+            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
               {lines.map((line, idx) => (
-                <div key={idx} className="flex items-center gap-2 p-2 rounded-xl bg-slate-950 border border-slate-800">
+                <div
+                  key={idx}
+                  className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2 p-2.5 rounded-xl bg-slate-950 border border-slate-800"
+                >
                   <select
                     value={line.account_id}
                     onChange={(e) => handleLineChange(idx, "account_id", e.target.value)}
-                    className="flex-1 rounded-lg border border-slate-800 bg-slate-900 p-1.5 text-white text-xs"
+                    className="sm:col-span-4 w-full rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-2 text-white text-xs focus:border-indigo-500 focus:outline-none"
                   >
                     {accounts.map((a) => (
                       <option key={a.id} value={a.id}>
@@ -1943,46 +1996,47 @@ function NewJournalEntryModal({
                     placeholder="Line memo..."
                     value={line.description}
                     onChange={(e) => handleLineChange(idx, "description", e.target.value)}
-                    className="w-40 rounded-lg border border-slate-800 bg-slate-900 p-1.5 text-white text-xs"
+                    className="sm:col-span-3 w-full rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-2 text-white text-xs focus:border-indigo-500 focus:outline-none"
                   />
 
-                  <div className="w-28">
+                  <div className="sm:col-span-2">
+                    <span className="block sm:hidden text-[10px] text-slate-500 mb-1">Debit</span>
                     <input
-                      type="number"
-                      step="0.01"
-                      placeholder="Debit"
-                      value={line.debit === "0" ? "" : line.debit}
-                      onChange={(e) => {
-                        handleLineChange(idx, "debit", e.target.value);
-                        if (Number(e.target.value) > 0) handleLineChange(idx, "credit", "0");
-                      }}
-                      className="w-full rounded-lg border border-slate-800 bg-slate-900 p-1.5 text-right text-emerald-400 font-mono text-xs"
+                      type="text"
+                      inputMode="decimal"
+                      aria-label={`Line ${idx + 1} Debit`}
+                      placeholder="0.00"
+                      value={line.debit}
+                      onChange={(e) => handleAmountChange(idx, "debit", e.target.value)}
+                      className="w-full min-w-[110px] rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-2 text-right text-emerald-400 font-mono text-xs tabular-nums focus:border-emerald-500 focus:outline-none"
                     />
                   </div>
 
-                  <div className="w-28">
+                  <div className="sm:col-span-2">
+                    <span className="block sm:hidden text-[10px] text-slate-500 mb-1">Credit</span>
                     <input
-                      type="number"
-                      step="0.01"
-                      placeholder="Credit"
-                      value={line.credit === "0" ? "" : line.credit}
-                      onChange={(e) => {
-                        handleLineChange(idx, "credit", e.target.value);
-                        if (Number(e.target.value) > 0) handleLineChange(idx, "debit", "0");
-                      }}
-                      className="w-full rounded-lg border border-slate-800 bg-slate-900 p-1.5 text-right text-rose-400 font-mono text-xs"
+                      type="text"
+                      inputMode="decimal"
+                      aria-label={`Line ${idx + 1} Credit`}
+                      placeholder="0.00"
+                      value={line.credit}
+                      onChange={(e) => handleAmountChange(idx, "credit", e.target.value)}
+                      className="w-full min-w-[110px] rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-2 text-right text-rose-400 font-mono text-xs tabular-nums focus:border-rose-500 focus:outline-none"
                     />
                   </div>
 
-                  {lines.length > 2 && (
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveLine(idx)}
-                      className="p-1 text-slate-500 hover:text-rose-400"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  )}
+                  <div className="sm:col-span-1 flex justify-end">
+                    {lines.length > 2 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveLine(idx)}
+                        aria-label={`Remove line ${idx + 1}`}
+                        className="p-1.5 text-slate-500 hover:text-rose-400"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -2035,14 +2089,20 @@ function NewJournalEntryModal({
             </button>
             <button
               type="submit"
-              disabled={submitting || !isBalanced}
+              disabled={!canPost}
               className={`rounded-lg px-4 py-2 text-xs font-semibold text-white shadow transition-all ${
-                isBalanced
+                canPost
                   ? "bg-indigo-600 hover:bg-indigo-500 shadow-indigo-600/30"
                   : "bg-slate-800 cursor-not-allowed text-slate-500 opacity-60"
               }`}
             >
-              {submitting ? "Posting..." : isBalanced ? "Post Journal Entry" : "Unbalanced — Cannot Post"}
+              {submitting
+                ? "Posting..."
+                : !isBalanced
+                  ? "Unbalanced — Cannot Post"
+                  : !narration.trim()
+                    ? "Enter Narration to Post"
+                    : "Post Journal Entry"}
             </button>
           </div>
         </form>
