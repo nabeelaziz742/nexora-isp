@@ -144,11 +144,19 @@ class InvoiceListView(APIView):
 
         if due_state == "OVERDUE":
             invoices = invoices.filter(due_date__lt=today).exclude(
-                status=Invoice.Status.PAID
+                status__in=[
+                    Invoice.Status.PAID,
+                    Invoice.Status.CANCELLED,
+                    Invoice.Status.WRITTEN_OFF,
+                ]
             )
         elif due_state == "DUE":
             invoices = invoices.filter(due_date__gte=today).exclude(
-                status=Invoice.Status.PAID
+                status__in=[
+                    Invoice.Status.PAID,
+                    Invoice.Status.CANCELLED,
+                    Invoice.Status.WRITTEN_OFF,
+                ]
             )
         elif due_state == "PAID":
             invoices = invoices.filter(status=Invoice.Status.PAID)

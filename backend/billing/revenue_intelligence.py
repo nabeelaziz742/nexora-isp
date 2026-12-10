@@ -105,6 +105,7 @@ def _invoice_totals_by_period(
     invoice_lines = (
         InvoiceLine.objects
         .for_organization(organization)
+        .exclude(invoice__status=Invoice.Status.CANCELLED)
         .filter(
             invoice__billing_period_start__gte=(
                 period.start

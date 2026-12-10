@@ -193,20 +193,30 @@ def get_package_revenue_context(*, organization: Organization) -> list[PackageRe
     invoice_totals = {
         str(row["invoice__service_account__internet_package_id"]): (row["invoiced_amount"] or Decimal("0.00"))
         for row in InvoiceLine.objects.for_organization(organization)
+        .exclude(invoice__status=Invoice.Status.CANCELLED)
         .values("invoice__service_account__internet_package_id")
         .annotate(invoiced_amount=Sum("amount"))
     }
     collection_totals = {
         str(row["invoice__service_account__internet_package_id"]): (row["collected_amount"] or Decimal("0.00"))
         for row in PaymentAllocation.objects.for_organization(organization)
+        .exclude(invoice__status=Invoice.Status.CANCELLED)
         .values("invoice__service_account__internet_package_id")
         .annotate(collected_amount=Sum("amount"))
+    }
+    written_off_totals = {
+        str(row["service_account__internet_package_id"]): (row["written_off"] or Decimal("0.00"))
+        for row in Invoice.objects.for_organization(organization)
+        .exclude(status=Invoice.Status.CANCELLED)
+        .values("service_account__internet_package_id")
+        .annotate(written_off=Sum("written_off_amount"))
     }
     result = []
     for package in packages:
         package_id = str(package.id)
         invoiced_amount = invoice_totals.get(package_id, Decimal("0.00"))
         collected_amount = collection_totals.get(package_id, Decimal("0.00"))
+        written_off_amount = written_off_totals.get(package_id, Decimal("0.00"))
         result.append(
             PackageRevenueContextItem(
                 package_id=package_id,
@@ -215,7 +225,7 @@ def get_package_revenue_context(*, organization: Organization) -> list[PackageRe
                 service_count=package.service_count,
                 invoiced_amount=invoiced_amount,
                 collected_amount=collected_amount,
-                outstanding_amount=(invoiced_amount - collected_amount),
+                outstanding_amount=max(invoiced_amount - collected_amount - written_off_amount, Decimal("0.00")),
             )
         )
     return sorted(result, key=lambda item: (-item.invoiced_amount, item.package_name))
@@ -608,14 +618,23 @@ def get_area_revenue_density_report(*, organization: Organization) -> list[dict]
 
         invoiced = (
             InvoiceLine.objects.for_organization(organization)
+            .exclude(invoice__status=Invoice.Status.CANCELLED)
             .filter(invoice__service_account__customer__area=area.name)
             .aggregate(total=Coalesce(Sum("amount"), Decimal("0.00")))["total"]
         )
 
         collected = (
             PaymentAllocation.objects.for_organization(organization)
+            .exclude(invoice__status=Invoice.Status.CANCELLED)
             .filter(invoice__service_account__customer__area=area.name)
             .aggregate(total=Coalesce(Sum("amount"), Decimal("0.00")))["total"]
+        )
+
+        written_off = (
+            Invoice.objects.for_organization(organization)
+            .exclude(status=Invoice.Status.CANCELLED)
+            .filter(service_account__customer__area=area.name)
+            .aggregate(total=Coalesce(Sum("written_off_amount"), Decimal("0.00")))["total"]
         )
 
         eff = round((float(collected) / float(invoiced) * 100), 1) if invoiced > 0 else 100.0
@@ -626,7 +645,7 @@ def get_area_revenue_density_report(*, organization: Organization) -> list[dict]
             "active_subscribers": active_subs,
             "invoiced_amount": str(_normalize_decimal(invoiced)),
             "collected_amount": str(_normalize_decimal(collected)),
-            "outstanding_amount": str(_normalize_decimal(invoiced - collected)),
+            "outstanding_amount": str(_normalize_decimal(max(invoiced - collected - written_off, Decimal("0.00")))),
             "collection_rate_percent": eff,
         })
 

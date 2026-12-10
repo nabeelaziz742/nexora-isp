@@ -191,7 +191,12 @@ class Invoice(TenantScopedModel):
 
     @property
     def outstanding_amount(self):
-        return self.total_amount - self.paid_amount - self.written_off_amount
+        if self.status in {self.Status.CANCELLED, self.Status.WRITTEN_OFF}:
+            return Decimal("0.00")
+        return max(
+            self.total_amount - self.paid_amount - self.written_off_amount,
+            Decimal("0.00"),
+        )
 
     def __str__(self):
         return (
