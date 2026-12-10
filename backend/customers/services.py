@@ -1,5 +1,7 @@
+import calendar
 from dataclasses import dataclass
 from datetime import date, timedelta
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 
 from django.contrib.auth import get_user_model
@@ -462,20 +464,41 @@ def activate_customer_service(
 
     # Prepaid services are invoiced by their recharges instead.
     if not is_prepaid:
+        cycle_start = activation_date.replace(day=1)
+        cycle_end = activation_date.replace(
+            day=calendar.monthrange(
+                activation_date.year,
+                activation_date.month,
+            )[1]
+        )
+        total_cycle_days = (cycle_end - cycle_start).days + 1
+        active_days = max(1, (cycle_end - activation_date).days + 1)
+
+        prorated_amount = None
+        prorated_description = None
+        if active_days < total_cycle_days:
+            prorated_amount = (
+                internet_package.monthly_price
+                * Decimal(active_days)
+                / Decimal(total_cycle_days)
+            ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            prorated_description = (
+                f"{internet_package.name} pro-rata service "
+                f"({activation_date.isoformat()} to {cycle_end.isoformat()}, "
+                f"{active_days}/{total_cycle_days} days)"
+            )
+
         try:
             generate_service_invoice(
                 organization=organization,
                 actor=actor,
                 service_account_id=service_account.id,
-                billing_period_start=activation_date.replace(day=1),
-                billing_period_end=activation_date.replace(
-                    day=__import__("calendar").monthrange(
-                        activation_date.year,
-                        activation_date.month,
-                    )[1]
-                ),
+                billing_period_start=cycle_start,
+                billing_period_end=cycle_end,
                 issue_date=activation_date,
                 due_date=first_due_date,
+                amount_override=prorated_amount,
+                line_description=prorated_description,
             )
         except BillingDomainError as exc:
             raise CustomerActivationError(

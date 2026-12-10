@@ -1,6 +1,7 @@
 import calendar
-from datetime import date
-from decimal import Decimal
+from datetime import date, datetime
+from decimal import Decimal, ROUND_HALF_UP
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -74,7 +75,12 @@ class FirstMonthBillingTests(TestCase):
         self.assertEqual(current_month_invoices.count(), 1)
         first_invoice = current_month_invoices.get()
         self.assertEqual(first_invoice.issue_date, activation_date)
-        self.assertEqual(first_invoice.total_amount, Decimal("5000.00"))
+        total_days = (month_end - month_start).days + 1
+        active_days = (month_end - activation_date).days + 1
+        expected_first_amount = (
+            Decimal("5000.00") * Decimal(active_days) / Decimal(total_days)
+        ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        self.assertEqual(first_invoice.total_amount, expected_first_amount)
 
         same_month_result = generate_monthly_invoices(
             organization=self.organization,
@@ -119,3 +125,45 @@ class FirstMonthBillingTests(TestCase):
         )
         self.assertEqual(next_invoice.issue_date.day, 1)
         self.assertEqual(next_invoice.total_amount, Decimal("5000.00"))
+
+    def test_mid_month_activation_prorates_and_month_start_charges_full(self):
+        mid_dt = timezone.make_aware(datetime(2026, 6, 16, 10, 0, 0))
+        with patch("django.utils.timezone.now", return_value=mid_dt):
+            mid_res = activate_customer_service(
+                organization=self.organization,
+                actor=self.owner,
+                internet_package_id=self.package.id,
+                first_name="Mid",
+                last_name="Month",
+                phone="03001112233",
+                address_line="Street 2",
+                city="Lahore",
+                billing_day=1,
+                due_day=10,
+            )
+        mid_inv = Invoice.objects.get(
+            organization=self.organization,
+            service_account=mid_res.service_account,
+        )
+        # June has 30 days; June 16..30 inclusive = 15 days => 50% = 2500.00
+        self.assertEqual(mid_inv.total_amount, Decimal("2500.00"))
+
+        start_dt = timezone.make_aware(datetime(2026, 7, 1, 9, 0, 0))
+        with patch("django.utils.timezone.now", return_value=start_dt):
+            full_res = activate_customer_service(
+                organization=self.organization,
+                actor=self.owner,
+                internet_package_id=self.package.id,
+                first_name="Full",
+                last_name="Month",
+                phone="03001112244",
+                address_line="Street 3",
+                city="Lahore",
+                billing_day=1,
+                due_day=10,
+            )
+        full_inv = Invoice.objects.get(
+            organization=self.organization,
+            service_account=full_res.service_account,
+        )
+        self.assertEqual(full_inv.total_amount, Decimal("5000.00"))

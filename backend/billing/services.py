@@ -250,6 +250,8 @@ def generate_service_invoice(
     billing_period_end: date,
     issue_date: date,
     due_date: date,
+    amount_override: Decimal | None = None,
+    line_description: str | None = None,
 ) -> InvoiceGenerationResult:
     if not organization.is_active:
         raise BillingDomainError("Organization is inactive.")
@@ -302,7 +304,11 @@ def generate_service_invoice(
         )
 
     package_price = _normalize_amount(
-        amount=service_account.internet_package.monthly_price,
+        amount=(
+            amount_override
+            if amount_override is not None
+            else service_account.internet_package.monthly_price
+        ),
         error_message="Internet package monthly price must be greater than zero.",
     )
 
@@ -322,7 +328,8 @@ def generate_service_invoice(
         organization=organization,
         invoice=invoice,
         description=(
-            f"{service_account.internet_package.name} monthly internet service"
+            line_description
+            or f"{service_account.internet_package.name} monthly internet service"
         ),
         amount=package_price,
     )
