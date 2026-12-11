@@ -23,7 +23,10 @@ type CommunicationStatus =
   | "SENT"
   | "DELIVERED"
   | "FAILED"
-  | "RETRY";
+  | "RETRY"
+  | "PROCESSING"
+  | "CANCELLED"
+  | "READ";
 
 interface CommunicationLog {
   id: string;
@@ -38,6 +41,7 @@ interface CommunicationLog {
   created_at: string;
   updated_at?: string;
   is_connected?: boolean;
+  can_retry?: boolean;
 }
 
 const PAGE_SIZE = 10;
@@ -191,12 +195,16 @@ export default function CommunicationLogsPage() {
   const stats = useMemo(() => {
     return {
       delivered: logs.filter(
-        (x) => x.status === "DELIVERED"
+        (x) =>
+          x.status === "DELIVERED" ||
+          x.status === "SENT" ||
+          x.status === "READ"
       ).length,
 
       pending: logs.filter(
         (x) =>
           x.status === "PENDING" ||
+          x.status === "PROCESSING" ||
           x.status === "QUEUED"
       ).length,
 
@@ -591,6 +599,7 @@ export default function CommunicationLogsPage() {
                             <Eye className="h-4 w-4 text-cyan-400" />
                           </button>
 
+                          {log.can_retry !== false && (
                           <button
                             disabled={retryingId === log.id}
                             onClick={() => retryLog(log)}
@@ -602,6 +611,7 @@ export default function CommunicationLogsPage() {
                               }`}
                             />
                           </button>
+                          )}
                         </div>
                       </td>
                     </tr>
