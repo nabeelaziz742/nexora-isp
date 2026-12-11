@@ -266,6 +266,45 @@ class Batch10AccountingTestCase(TestCase):
         self.assertEqual(rev_lines[1].account, coa["4000"])
         self.assertEqual(rev_lines[1].debit, Decimal("15000.00"))
 
+    def test_reversal_nets_to_zero_in_ledger_balances(self):
+        coa = get_or_create_default_chart_of_accounts(self.org)
+        today = timezone.now().date()
+        url = "/api/v1/accounting/overview/"
+
+        def cash_bank_balance():
+            resp = self.client.get(url, **self.auth_headers)
+            self.assertEqual(resp.status_code, status.HTTP_200_OK)
+            return Decimal(str(resp.data["metrics"]["cash_bank_balance"]))
+
+        before = cash_bank_balance()
+        entry = create_journal_entry(
+            organization=self.org,
+            actor=self.accountant_user,
+            txn_date=today,
+            narration="Entry that will be reversed",
+            lines=[
+                {"account": coa["1010"], "debit": Decimal("500.00"), "credit": Decimal("0.00")},
+                {"account": coa["4000"], "debit": Decimal("0.00"), "credit": Decimal("500.00")},
+            ],
+        )
+        self.assertEqual(cash_bank_balance(), before + Decimal("500.00"))
+
+        reverse_journal_entry(
+            organization=self.org,
+            actor=self.accountant_user,
+            entry_id=entry.id,
+            reversal_reason="QA reversal",
+        )
+
+        # The reversed entry and its reversal both stay in the ledger and cancel out.
+        self.assertEqual(cash_bank_balance(), before)
+
+        ledger = get_general_ledger(
+            organization=self.org,
+            account_id=coa["1010"].id,
+        )
+        self.assertEqual(Decimal(ledger["closing_balance"]), Decimal(ledger["opening_balance"]))
+
     # -------------------------------------------------------------------------
     # 3. GENERAL LEDGER & TRIAL BALANCE TESTS
     # -------------------------------------------------------------------------

@@ -1026,7 +1026,7 @@ def get_profit_and_loss_statement(
         JournalLine.objects
         .for_organization(organization)
         .filter(
-            journal_entry__status=JournalEntry.Status.POSTED,
+            journal_entry__status__in=JournalEntry.LEDGER_STATUSES,
             journal_entry__date__gte=s_date,
             journal_entry__date__lte=e_date,
         )
@@ -1115,7 +1115,7 @@ def get_balance_sheet_statement(
         JournalLine.objects
         .for_organization(organization)
         .filter(
-            journal_entry__status=JournalEntry.Status.POSTED,
+            journal_entry__status__in=JournalEntry.LEDGER_STATUSES,
             journal_entry__date__lte=as_of,
         )
         .select_related("account")
@@ -1208,7 +1208,7 @@ def get_cash_and_bank_position_report(
         # Opening before start_date
         op_lines = JournalLine.objects.for_organization(organization).filter(
             account=acc,
-            journal_entry__status=JournalEntry.Status.POSTED,
+            journal_entry__status__in=JournalEntry.LEDGER_STATUSES,
             journal_entry__date__lt=s_date,
         )
         op_dr = op_lines.aggregate(t=Coalesce(Sum("debit"), Decimal("0.00")))["t"]
@@ -1218,7 +1218,7 @@ def get_cash_and_bank_position_report(
         # Period lines
         p_lines = JournalLine.objects.for_organization(organization).filter(
             account=acc,
-            journal_entry__status=JournalEntry.Status.POSTED,
+            journal_entry__status__in=JournalEntry.LEDGER_STATUSES,
             journal_entry__date__gte=s_date,
             journal_entry__date__lte=e_date,
         )
