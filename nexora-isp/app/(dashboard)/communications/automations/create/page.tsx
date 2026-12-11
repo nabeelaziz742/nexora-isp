@@ -206,20 +206,28 @@ export default function CreateAutomationPage() {
                 Customer Created
               </option>
 
-              <option value="SERVICE_ACTIVATED">
-                Service Activated
-              </option>
-
-              <option value="INVOICE_CREATED">
+              <option value="INVOICE_GENERATED">
                 Invoice Generated
               </option>
 
-              <option value="PAYMENT_RECEIVED">
-                Payment Received
+              <option value="PAYMENT_VERIFIED">
+                Payment Verified
               </option>
 
-              <option value="TICKET_CREATED">
-                Ticket Created
+              <option value="COMPLAINT_CREATED">
+                Complaint Created
+              </option>
+
+              <option value="COMPLAINT_CLOSED">
+                Complaint Closed
+              </option>
+
+              <option value="SERVICE_SUSPENDED">
+                Service Suspended
+              </option>
+
+              <option value="SERVICE_RESTORED">
+                Service Restored
               </option>
 
             </select>
