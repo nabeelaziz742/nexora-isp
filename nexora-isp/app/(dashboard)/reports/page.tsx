@@ -265,14 +265,14 @@ export default function ReportingCenterPage() {
   };
 
   // Paginated report tabs are exported in full (not just the visible page).
-  const FULL_EXPORT_SIZE = 5000;
+  const FULL_EXPORT_SIZE = 1000;
 
-  const fetchFullExportData = async (): Promise<unknown | null> => {
+  const fetchFullExportData = async (page: number): Promise<unknown | null> => {
     if (activeTab === "customers" && customerSubTab === "master") {
       return reportingEngineService.getCustomerMaster({
         status: statusFilter,
         search: searchQuery,
-        page: 1,
+        page,
         page_size: FULL_EXPORT_SIZE,
       });
     }
@@ -282,7 +282,7 @@ export default function ReportingCenterPage() {
         end_date: endDate,
         payment_method: paymentMethodFilter,
         search: searchQuery,
-        page: 1,
+        page,
         page_size: FULL_EXPORT_SIZE,
       });
     }
@@ -290,7 +290,7 @@ export default function ReportingCenterPage() {
       return reportingEngineService.getDefaultersAging({
         aging_bucket: agingBucketFilter,
         as_of_date: endDate,
-        page: 1,
+        page,
         page_size: FULL_EXPORT_SIZE,
       });
     }
@@ -300,7 +300,7 @@ export default function ReportingCenterPage() {
         start_date: startDate,
         end_date: endDate,
         search: searchQuery,
-        page: 1,
+        page,
         page_size: FULL_EXPORT_SIZE,
       });
     }
@@ -309,13 +309,13 @@ export default function ReportingCenterPage() {
         start_date: startDate,
         end_date: endDate,
         status: statusFilter,
-        page: 1,
+        page,
         page_size: FULL_EXPORT_SIZE,
       });
     }
     if (activeTab === "sales_inventory" && salesInvSubTab === "devices") {
       return reportingEngineService.getDeviceCustody({
-        page: 1,
+        page,
         page_size: FULL_EXPORT_SIZE,
       });
     }
@@ -359,8 +359,14 @@ export default function ReportingCenterPage() {
     setError(null);
     try {
       setExporting(true);
-      const full = await fetchFullExportData();
-      const rows = rowsFromResponse(full);
+      const first = await fetchFullExportData(1);
+      let rows = rowsFromResponse(first);
+      const totalPages = Number(
+        (first as { pagination?: { total_pages?: number } } | null)?.pagination?.total_pages ?? 1,
+      );
+      for (let page = 2; page <= totalPages; page += 1) {
+        rows = rows.concat(rowsFromResponse(await fetchFullExportData(page)));
+      }
       if (rows.length > 0) {
         const headers = Array.from(
           rows.reduce((set, row) => {
