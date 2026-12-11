@@ -194,6 +194,10 @@ class JournalEntry(TenantScopedModel):
         POSTED = "POSTED", "Posted"
         REVERSED = "REVERSED", "Reversed"
 
+    # Statuses whose lines count toward ledger balances. A reversed entry stays in
+    # the ledger together with its (posted) reversal entry, so the pair nets to zero.
+    LEDGER_STATUSES = ("POSTED", "REVERSED")
+
     class ReferenceType(models.TextChoices):
         MANUAL = "MANUAL", "Manual Journal Entry"
         INVOICE = "INVOICE", "Customer Invoice"

@@ -69,7 +69,7 @@ class AccountingOverviewView(APIView):
             .filter(
                 account__category=Account.Category.ASSET,
                 account__code__in=["1000", "1010", "1020"],
-                journal_entry__status=JournalEntry.Status.POSTED,
+                journal_entry__status__in=JournalEntry.LEDGER_STATUSES,
             )
         )
         cash_totals = cash_bank_lines.aggregate(dr=Sum("debit"), cr=Sum("credit"))
@@ -83,7 +83,7 @@ class AccountingOverviewView(APIView):
             .for_organization(organization)
             .filter(
                 account__code="1200",
-                journal_entry__status=JournalEntry.Status.POSTED,
+                journal_entry__status__in=JournalEntry.LEDGER_STATUSES,
             )
         )
         ar_totals = ar_lines.aggregate(dr=Sum("debit"), cr=Sum("credit"))
@@ -97,7 +97,7 @@ class AccountingOverviewView(APIView):
             .for_organization(organization)
             .filter(
                 account__category=Account.Category.REVENUE,
-                journal_entry__status=JournalEntry.Status.POSTED,
+                journal_entry__status__in=JournalEntry.LEDGER_STATUSES,
                 journal_entry__date__gte=month_start,
                 journal_entry__date__lte=today,
             )
@@ -113,7 +113,7 @@ class AccountingOverviewView(APIView):
             .for_organization(organization)
             .filter(
                 account__category=Account.Category.EXPENSE,
-                journal_entry__status=JournalEntry.Status.POSTED,
+                journal_entry__status__in=JournalEntry.LEDGER_STATUSES,
                 journal_entry__date__gte=month_start,
                 journal_entry__date__lte=today,
             )
@@ -136,7 +136,7 @@ class AccountingOverviewView(APIView):
         # Cash & Bank Accounts breakdown
         cash_bank_accounts = []
         for acc in Account.objects.for_organization(organization).filter(category=Account.Category.ASSET, code__in=["1000", "1010", "1020", "1500"]):
-            lines = JournalLine.objects.for_organization(organization).filter(account=acc, journal_entry__status=JournalEntry.Status.POSTED)
+            lines = JournalLine.objects.for_organization(organization).filter(account=acc, journal_entry__status__in=JournalEntry.LEDGER_STATUSES)
             dr = lines.aggregate(s=Sum("debit"))["s"] or Decimal("0.00")
             cr = lines.aggregate(s=Sum("credit"))["s"] or Decimal("0.00")
             cash_bank_accounts.append({
@@ -383,7 +383,7 @@ class GeneralLedgerView(APIView):
             accounts = Account.objects.for_organization(organization).filter(is_active=True).order_by("code")
             summaries = []
             for acc in accounts:
-                lines = JournalLine.objects.for_organization(organization).filter(account=acc, journal_entry__status=JournalEntry.Status.POSTED)
+                lines = JournalLine.objects.for_organization(organization).filter(account=acc, journal_entry__status__in=JournalEntry.LEDGER_STATUSES)
                 dr = lines.aggregate(s=Sum("debit"))["s"] or Decimal("0.00")
                 cr = lines.aggregate(s=Sum("credit"))["s"] or Decimal("0.00")
                 is_debit = acc.category in [Account.Category.ASSET, Account.Category.EXPENSE]

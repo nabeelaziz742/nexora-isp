@@ -608,7 +608,7 @@ def get_general_ledger(
     if start_date:
         prior_lines = JournalLine.objects.for_organization(organization).filter(
             account=account,
-            journal_entry__status=JournalEntry.Status.POSTED,
+            journal_entry__status__in=JournalEntry.LEDGER_STATUSES,
             journal_entry__date__lt=start_date,
         )
         prior_debits = prior_lines.aggregate(s=Sum("debit"))["s"] or Decimal("0.00")
@@ -622,7 +622,7 @@ def get_general_ledger(
     lines_qs = (
         JournalLine.objects
         .for_organization(organization)
-        .filter(account=account, journal_entry__status=JournalEntry.Status.POSTED)
+        .filter(account=account, journal_entry__status__in=JournalEntry.LEDGER_STATUSES)
         .select_related("journal_entry")
         .order_by("journal_entry__date", "journal_entry__created_at", "line_order")
     )
@@ -699,7 +699,7 @@ def get_trial_balance(
     )
 
     lines_qs = JournalLine.objects.for_organization(organization).filter(
-        journal_entry__status=JournalEntry.Status.POSTED
+        journal_entry__status__in=JournalEntry.LEDGER_STATUSES
     )
 
     if as_of_date:
