@@ -3,8 +3,9 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.db import transaction
+from django.db import connection, transaction
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -680,3 +681,37 @@ class Batch10AccountingTestCase(TestCase):
         self.assertIn("total_debits", resp.data)
         self.assertIn("total_credits", resp.data)
         self.assertTrue(resp.data["is_balanced"])
+
+    def test_journal_list_does_not_query_per_entry(self):
+        coa = get_or_create_default_chart_of_accounts(self.org)
+        today = timezone.now().date()
+
+        def post_entries(count):
+            for index in range(count):
+                create_journal_entry(
+                    organization=self.org,
+                    actor=self.accountant_user,
+                    txn_date=today,
+                    narration=f"Query count entry {index}",
+                    lines=[
+                        {"account": coa["1000"], "debit": Decimal("10.00"), "credit": Decimal("0.00")},
+                        {"account": coa["4090"], "debit": Decimal("0.00"), "credit": Decimal("10.00")},
+                    ],
+                )
+
+        url = "/api/v1/accounting/journals/"
+
+        post_entries(2)
+        with CaptureQueriesContext(connection) as few:
+            resp = self.client.get(url, **self.auth_headers)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+
+        post_entries(8)
+        with CaptureQueriesContext(connection) as many:
+            resp = self.client.get(url, **self.auth_headers)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(resp.data), 10)
+
+        # Query count must not grow with the number of journal entries.
+        self.assertEqual(len(many), len(few))
+        self.assertEqual(Decimal(str(resp.data[0]["total_debit"])), Decimal("10.00"))

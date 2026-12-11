@@ -272,28 +272,29 @@ export default function DealerLayout({ children }: { children: React.ReactNode }
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {isJumped && (
-          <div className="sticky top-0 z-40 flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/40 bg-amber-500/15 px-4 py-2 text-xs text-amber-100">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium">{viewingText}</span>
-              {me.is_owner_impersonation && (
-                <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
-                  Full Owner/Admin Access
-                </span>
-              )}
+        <div className="sticky top-0 z-30">
+          {isJumped && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/40 bg-[#1B1609] px-4 py-2 text-xs text-amber-100">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium">{viewingText}</span>
+                {me.is_owner_impersonation && (
+                  <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                    Full Owner/Admin Access
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleBackToHome()}
+                disabled={returningHome}
+                className="inline-flex h-7 items-center gap-1.5 rounded-md bg-amber-500 px-3 text-xs font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-60"
+              >
+                {returningHome && <Loader2 className="h-3 w-3 animate-spin" />}
+                Back to Home
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => void handleBackToHome()}
-              disabled={returningHome}
-              className="inline-flex h-7 items-center gap-1.5 rounded-md bg-amber-500 px-3 text-xs font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-60"
-            >
-              {returningHome && <Loader2 className="h-3 w-3 animate-spin" />}
-              Back to Home
-            </button>
-          </div>
-        )}
-        <header className="sticky top-0 z-30 border-b border-[#1C2431] bg-[#0D1117]">
+          )}
+          <header className="border-b border-[#1C2431] bg-[#0D1117]">
           <div className="flex h-14 items-center justify-between gap-2 px-4">
             <div className="flex min-w-0 items-center gap-2">
               <button
@@ -336,6 +337,7 @@ export default function DealerLayout({ children }: { children: React.ReactNode }
             </div>
           </div>
         </header>
+        </div>
 
         <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-4 py-5">
           <DealerMeContext.Provider value={me}>

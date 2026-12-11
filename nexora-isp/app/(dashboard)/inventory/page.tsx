@@ -26,6 +26,7 @@ import {
 } from "@/services/inventory.service";
 import Pagination from "@/components/ui/Pagination";
 import Skeleton from "@/components/ui/Skeleton";
+import { formatEnumLabel } from "@/lib/format-label";
 
 function formatDate(value: string) {
   if (!value) return "—";
@@ -369,7 +370,7 @@ export default function InventoryPage() {
       )}
 
       {/* Tab Navigation */}
-      <div className="flex border-b border-slate-800">
+      <div className="flex flex-wrap border-b border-slate-800">
         <button
           onClick={() => setActiveTab("items")}
           className={`flex items-center gap-2 border-b-2 px-5 py-3 text-xs font-semibold transition ${
@@ -530,7 +531,7 @@ export default function InventoryPage() {
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-3.5 text-slate-400">{item.category}</td>
+                        <td className="px-4 py-3.5 text-slate-400">{formatEnumLabel(item.category)}</td>
                         <td className="px-4 py-3.5 text-right font-mono font-bold text-slate-100">
                           {parseFloat(item.quantity_on_hand).toLocaleString()} {item.unit_of_measure.toLowerCase()}
                         </td>
@@ -665,7 +666,7 @@ export default function InventoryPage() {
                                 : "bg-rose-500/10 text-rose-400 border-rose-500/20"
                             }`}
                           >
-                            {dev.status}
+                            {formatEnumLabel(dev.status)}
                           </span>
                         </td>
                         <td className="px-4 py-3.5">

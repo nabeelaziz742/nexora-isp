@@ -144,11 +144,19 @@ class InvoiceListView(APIView):
 
         if due_state == "OVERDUE":
             invoices = invoices.filter(due_date__lt=today).exclude(
-                status=Invoice.Status.PAID
+                status__in=[
+                    Invoice.Status.PAID,
+                    Invoice.Status.CANCELLED,
+                    Invoice.Status.WRITTEN_OFF,
+                ]
             )
         elif due_state == "DUE":
             invoices = invoices.filter(due_date__gte=today).exclude(
-                status=Invoice.Status.PAID
+                status__in=[
+                    Invoice.Status.PAID,
+                    Invoice.Status.CANCELLED,
+                    Invoice.Status.WRITTEN_OFF,
+                ]
             )
         elif due_state == "PAID":
             invoices = invoices.filter(status=Invoice.Status.PAID)
@@ -327,6 +335,8 @@ class BillingSummaryView(APIView):
         for payment in active_payments:
             total_advance += payment.amount - (payment.allocated_total or Decimal("0.00"))
 
+        total_collected = total_paid + total_advance
+
         collection_rate = (
             (total_paid / total_invoiced * Decimal("100.00")).quantize(Decimal("0.01"))
             if total_invoiced > Decimal("0.00")
@@ -338,6 +348,7 @@ class BillingSummaryView(APIView):
                 "currency": request.organization.currency,
                 "total_invoiced": total_invoiced,
                 "total_paid": total_paid,
+                "total_collected": total_collected,
                 "total_outstanding": total_outstanding,
                 "overdue_outstanding": overdue_outstanding,
                 "collection_rate": collection_rate,
@@ -450,22 +461,56 @@ class PromiseToPayListCreateView(APIView):
             )
 
         qs = qs.order_by("-created_at")
+        base_qs = PromiseToPay.objects.for_organization(request.organization)
+        summary = {
+            "total": base_qs.count(),
+            "active": base_qs.filter(
+                status__in=[PromiseToPay.Status.ACTIVE, PromiseToPay.Status.PENDING]
+            ).count(),
+            "fulfilled": base_qs.filter(status=PromiseToPay.Status.FULFILLED).count(),
+            "broken_or_expired": base_qs.filter(
+                status__in=[PromiseToPay.Status.BROKEN, PromiseToPay.Status.EXPIRED]
+            ).count(),
+        }
         paginator = StandardResultsSetPagination()
         page = paginator.paginate_queryset(qs, request)
         if page is not None:
             serializer = PromiseToPaySerializer(page, many=True)
-            return paginator.get_paginated_response(serializer.data)
+            response = paginator.get_paginated_response(serializer.data)
+            response.data["summary"] = summary
+            return response
         return Response(PromiseToPaySerializer(qs, many=True).data)
 
     def post(self, request):
         serializer = PromiseToPayCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        validated = dict(serializer.validated_data)
+
+        if not validated.get("service_account_id"):
+            from customers.models import ServiceAccount
+
+            accounts = list(
+                ServiceAccount.objects.for_organization(request.organization)
+                .filter(customer_id=validated["customer_id"])
+                .order_by("created_at")[:2]
+            )
+            if not accounts:
+                return Response(
+                    {"service_account_id": ["No service account found for the selected subscriber."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if len(accounts) > 1:
+                return Response(
+                    {"service_account_id": ["Subscriber has multiple service connections. Please select one."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            validated["service_account_id"] = accounts[0].id
 
         try:
             promise = create_promise_to_pay(
                 organization=request.organization,
                 actor=request.user,
-                **serializer.validated_data,
+                **validated,
             )
         except BillingDomainError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)

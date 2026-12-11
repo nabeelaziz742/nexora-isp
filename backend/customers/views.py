@@ -107,12 +107,42 @@ class CustomerListView(APIView):
             "-created_at"
         )
 
+        from django.db.models import Count
         from tenancy.pagination import StandardResultsSetPagination
+
+        service_counts = ServiceAccount.objects.for_organization(
+            request.organization
+        ).aggregate(
+            active_services=Count(
+                "id",
+                filter=Q(status=ServiceAccount.Status.ACTIVE),
+            ),
+            grace_period=Count(
+                "id",
+                filter=Q(status=ServiceAccount.Status.GRACE_PERIOD),
+            ),
+            suspended_services=Count(
+                "id",
+                filter=Q(
+                    status__in=[
+                        ServiceAccount.Status.SUSPENDED_NON_PAYMENT,
+                        ServiceAccount.Status.SUSPENSION_PENDING,
+                    ]
+                ),
+            ),
+        )
+
         paginator = StandardResultsSetPagination()
         page = paginator.paginate_queryset(customers, request)
         if page is not None:
             serializer = CustomerListSerializer(page, many=True)
-            return paginator.get_paginated_response(serializer.data)
+            response = paginator.get_paginated_response(serializer.data)
+            response.data["summary"] = {
+                "active_services": service_counts["active_services"] or 0,
+                "grace_period": service_counts["grace_period"] or 0,
+                "suspended_services": service_counts["suspended_services"] or 0,
+            }
+            return response
 
         serializer = CustomerListSerializer(
             customers,

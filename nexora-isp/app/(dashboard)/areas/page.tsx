@@ -391,7 +391,7 @@ export default function AreasPage() {
       </div>
 
       {/* Tabs Header */}
-      <div className="flex border-b border-[#202938]">
+      <div className="flex flex-wrap border-b border-[#202938]">
         <button
           type="button"
           onClick={() => setActiveTab("areas")}

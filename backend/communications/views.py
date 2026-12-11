@@ -222,6 +222,15 @@ class CommunicationLogViewSet(CommunicationBaseViewSet):
     queryset = CommunicationLog.objects.all()
     serializer_class = CommunicationLogSerializer
 
+    def list(self, request, *args, **kwargs):
+        # Same unified source as the Communication Center dashboard and Notification
+        # Ops: provider logs plus billing notification jobs that have no log row.
+        from .services import get_unified_communication_logs
+
+        return Response(
+            get_unified_communication_logs(request.organization, limit=500)
+        )
+
 
 class BroadcastAPIView(APIView):
     permission_classes = [HasActiveTenantContext, IsOrganizationStaffOrOwner]

@@ -531,13 +531,45 @@ class DealerCustomerListView(DealerPortalView):
                 | Q(service_number__icontains=search)
                 | Q(network_assignment__username__icontains=search)
             )
-        rows = [_service_row(svc, today) for svc in services[:500]]
+
+        try:
+            page = max(1, int(request.query_params.get("page", 1)))
+        except (TypeError, ValueError):
+            page = 1
+        try:
+            page_size = min(100, max(1, int(request.query_params.get("page_size", 25))))
+        except (TypeError, ValueError):
+            page_size = 25
+
+        offset = (page - 1) * page_size
         show = request.query_params.get("show", "").strip().lower()
-        if show == "due":
-            rows = [row for row in rows if Decimal(row["outstanding"]) > 0]
-        elif show == "expiring":
-            rows = [row for row in rows if row["days_to_expiry"] is not None and row["days_to_expiry"] <= 3]
-        return Response({"count": len(rows), "results": rows})
+        if show in {"due", "expiring"}:
+            rows = [_service_row(svc, today) for svc in services]
+            if show == "due":
+                rows = [row for row in rows if Decimal(row["outstanding"]) > 0]
+            else:
+                rows = [
+                    row
+                    for row in rows
+                    if row["days_to_expiry"] is not None and row["days_to_expiry"] <= 3
+                ]
+            total_count = len(rows)
+            paged_rows = rows[offset : offset + page_size]
+        else:
+            total_count = services.count()
+            paged_rows = [
+                _service_row(svc, today)
+                for svc in services[offset : offset + page_size]
+            ]
+
+        return Response(
+            {
+                "count": total_count,
+                "page": page,
+                "page_size": page_size,
+                "results": paged_rows,
+            }
+        )
 
 
 class DealerPaymentSerializer(serializers.Serializer):

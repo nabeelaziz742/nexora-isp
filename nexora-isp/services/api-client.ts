@@ -136,6 +136,7 @@ export async function apiRequest<T>(
   try {
     response = await fetch(buildUrl(path), {
       ...requestOptions,
+      cache: requestOptions.cache ?? "no-store",
       headers: requestHeaders,
       signal: controller.signal,
       body:
@@ -195,6 +196,7 @@ export async function apiRequest<T>(
 export async function apiBlob(path: string): Promise<Blob> {
   const fetchWith = (token: string | null) =>
     fetch(buildUrl(path), {
+      cache: "no-store",
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
 

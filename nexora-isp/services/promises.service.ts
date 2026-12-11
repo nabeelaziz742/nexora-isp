@@ -49,11 +49,19 @@ export interface PromiseCreatePayload {
   status?: PromiseStatus;
 }
 
+export interface PromiseSummaryCounts {
+  total: number;
+  active: number;
+  fulfilled: number;
+  broken_or_expired: number;
+}
+
 export interface PaginatedPromiseResult {
   results: PromiseToPayItem[];
   count: number;
   next: string | null;
   previous: string | null;
+  summary?: PromiseSummaryCounts;
 }
 
 export interface GetPromisesParams {
@@ -92,12 +100,15 @@ export const promisesService = {
     const qs = query.toString();
     const res = await apiRequest<ListResponse<PromiseToPayItem>>(`/billing/promises/${qs ? `?${qs}` : ""}`);
     if (typeof res === "object" && res !== null && "results" in res) {
-      const paginated = res as PaginatedResponse<PromiseToPayItem>;
+      const paginated = res as PaginatedResponse<PromiseToPayItem> & {
+        summary?: PromiseSummaryCounts;
+      };
       return {
         results: paginated.results ?? [],
         count: paginated.count ?? 0,
         next: paginated.next ?? null,
         previous: paginated.previous ?? null,
+        summary: paginated.summary,
       };
     }
     const list = Array.isArray(res) ? res : [];

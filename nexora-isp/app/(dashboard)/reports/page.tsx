@@ -52,6 +52,7 @@ type DomainTab =
 export default function ReportingCenterPage() {
   const [activeTab, setActiveTab] = useState<DomainTab>("customers");
   const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Global filters
@@ -263,6 +264,154 @@ export default function ReportingCenterPage() {
     window.print();
   };
 
+  // Paginated report tabs are exported in full (not just the visible page).
+  const FULL_EXPORT_SIZE = 1000;
+
+  const fetchFullExportData = async (page: number): Promise<unknown | null> => {
+    if (activeTab === "customers" && customerSubTab === "master") {
+      return reportingEngineService.getCustomerMaster({
+        status: statusFilter,
+        search: searchQuery,
+        page,
+        page_size: FULL_EXPORT_SIZE,
+      });
+    }
+    if (activeTab === "collections" && collectionSubTab === "register") {
+      return reportingEngineService.getCollectionsRegister({
+        start_date: startDate,
+        end_date: endDate,
+        payment_method: paymentMethodFilter,
+        search: searchQuery,
+        page,
+        page_size: FULL_EXPORT_SIZE,
+      });
+    }
+    if (activeTab === "defaulters") {
+      return reportingEngineService.getDefaultersAging({
+        aging_bucket: agingBucketFilter,
+        as_of_date: endDate,
+        page,
+        page_size: FULL_EXPORT_SIZE,
+      });
+    }
+    if (activeTab === "billing") {
+      return reportingEngineService.getInvoiceRegister({
+        status: statusFilter,
+        start_date: startDate,
+        end_date: endDate,
+        search: searchQuery,
+        page,
+        page_size: FULL_EXPORT_SIZE,
+      });
+    }
+    if (activeTab === "recovery" && recoverySubTab === "ptp") {
+      return reportingEngineService.getPromiseToPayReport({
+        start_date: startDate,
+        end_date: endDate,
+        status: statusFilter,
+        page,
+        page_size: FULL_EXPORT_SIZE,
+      });
+    }
+    if (activeTab === "sales_inventory" && salesInvSubTab === "devices") {
+      return reportingEngineService.getDeviceCustody({
+        page,
+        page_size: FULL_EXPORT_SIZE,
+      });
+    }
+    return null;
+  };
+
+  // The main row list of a report response is its longest array of objects.
+  const rowsFromResponse = (data: unknown): Record<string, unknown>[] => {
+    if (!data || typeof data !== "object") return [];
+    let best: Record<string, unknown>[] = [];
+    for (const value of Object.values(data as Record<string, unknown>)) {
+      if (
+        Array.isArray(value) &&
+        value.length > best.length &&
+        typeof value[0] === "object" &&
+        value[0] !== null
+      ) {
+        best = value as Record<string, unknown>[];
+      }
+    }
+    return best;
+  };
+
+  const csvEscape = (value: string) =>
+    `"${value.replace(/\s+/g, " ").trim().replace(/"/g, '""')}"`;
+
+  const downloadCsv = (content: string) => {
+    const blob = new Blob(["\uFEFF" + content], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `report-${activeTab}-${new Date().toISOString().split("T")[0]}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // Exports the active report as CSV (UTF-8 with BOM so Excel opens it correctly).
+  const handleExportCsv = async () => {
+    setError(null);
+    try {
+      setExporting(true);
+      const first = await fetchFullExportData(1);
+      let rows = rowsFromResponse(first);
+      const totalPages = Number(
+        (first as { pagination?: { total_pages?: number } } | null)?.pagination?.total_pages ?? 1,
+      );
+      for (let page = 2; page <= totalPages; page += 1) {
+        rows = rows.concat(rowsFromResponse(await fetchFullExportData(page)));
+      }
+      if (rows.length > 0) {
+        const headers = Array.from(
+          rows.reduce((set, row) => {
+            Object.keys(row).forEach((key) => set.add(key));
+            return set;
+          }, new Set<string>()),
+        );
+        const toCell = (value: unknown) => {
+          if (value === null || value === undefined) return "";
+          if (typeof value === "object") return JSON.stringify(value);
+          return String(value);
+        };
+        const lines = [
+          headers.map(csvEscape).join(","),
+          ...rows.map((row) => headers.map((h) => csvEscape(toCell(row[h]))).join(",")),
+        ];
+        downloadCsv(lines.join("\n"));
+        return;
+      }
+
+      // Non-paginated tabs: export the tables currently shown.
+      const tables = Array.from(document.querySelectorAll("main table"));
+      const blocks: string[] = [];
+      for (const table of tables) {
+        const tableRows = Array.from(table.querySelectorAll("tr"))
+          .map((tr) =>
+            Array.from(tr.querySelectorAll("th, td"))
+              .map((cell) => csvEscape((cell as HTMLElement).innerText ?? ""))
+              .join(","),
+          )
+          .filter((line) => line.replace(/[",]/g, "").length > 0);
+        if (tableRows.length > 0) blocks.push(tableRows.join("\n"));
+      }
+      if (blocks.length === 0) {
+        setError("There is no table data to export in this report.");
+        return;
+      }
+      downloadCsv(blocks.join("\n\n"));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to export report.");
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="space-y-6 pb-20">
       {/* Top Header */}
@@ -319,6 +468,15 @@ export default function ReportingCenterPage() {
           </button>
 
           <button
+            onClick={() => void handleExportCsv()}
+            disabled={exporting}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/90 px-3 text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5 text-slate-400" />
+            {exporting ? "Exporting..." : "Export CSV"}
+          </button>
+
+          <button
             onClick={fetchActiveReport}
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-slate-900/90 text-slate-400 hover:text-white hover:bg-slate-800 transition"
             title="Refresh Report"
@@ -329,8 +487,8 @@ export default function ReportingCenterPage() {
       </div>
 
       {/* Domain Navigation Tabs */}
-      <div className="flex overflow-x-auto border-b border-slate-800 no-scrollbar">
-        <div className="flex gap-1">
+      <div className="border-b border-slate-800">
+        <div className="flex flex-wrap gap-1">
           {[
             { key: "customers", label: "Subscribers & Directory", icon: Users },
             { key: "collections", label: "Collections & Cashier", icon: CircleDollarSign },
@@ -352,7 +510,7 @@ export default function ReportingCenterPage() {
                   setCurrentPage(1);
                   setSearchQuery("");
                 }}
-                className={`flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-3 text-xs font-semibold transition ${
+                className={`flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-xs font-semibold transition ${
                   active
                     ? "border-indigo-500 text-indigo-400 bg-indigo-500/5"
                     : "border-transparent text-slate-400 hover:border-slate-700 hover:text-slate-200"
@@ -371,7 +529,7 @@ export default function ReportingCenterPage() {
         {/* Left: Sub-tabs or Specific Filter Selector */}
         <div className="flex flex-wrap items-center gap-2">
           {activeTab === "customers" && (
-            <div className="flex rounded-xl bg-slate-950 p-1 border border-slate-800">
+            <div className="flex flex-wrap gap-1 rounded-xl bg-slate-950 p-1 border border-slate-800">
               <button
                 onClick={() => setCustomerSubTab("master")}
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
@@ -400,7 +558,7 @@ export default function ReportingCenterPage() {
           )}
 
           {activeTab === "collections" && (
-            <div className="flex rounded-xl bg-slate-950 p-1 border border-slate-800">
+            <div className="flex flex-wrap gap-1 rounded-xl bg-slate-950 p-1 border border-slate-800">
               <button
                 onClick={() => setCollectionSubTab("register")}
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
@@ -421,7 +579,7 @@ export default function ReportingCenterPage() {
           )}
 
           {activeTab === "financials" && (
-            <div className="flex rounded-xl bg-slate-950 p-1 border border-slate-800">
+            <div className="flex flex-wrap gap-1 rounded-xl bg-slate-950 p-1 border border-slate-800">
               <button
                 onClick={() => setFinancialSubTab("pnl")}
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
@@ -450,7 +608,7 @@ export default function ReportingCenterPage() {
           )}
 
           {activeTab === "recovery" && (
-            <div className="flex rounded-xl bg-slate-950 p-1 border border-slate-800">
+            <div className="flex flex-wrap gap-1 rounded-xl bg-slate-950 p-1 border border-slate-800">
               <button
                 onClick={() => setRecoverySubTab("ptp")}
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
@@ -471,7 +629,7 @@ export default function ReportingCenterPage() {
           )}
 
           {activeTab === "sales_inventory" && (
-            <div className="flex rounded-xl bg-slate-950 p-1 border border-slate-800">
+            <div className="flex flex-wrap gap-1 rounded-xl bg-slate-950 p-1 border border-slate-800">
               <button
                 onClick={() => setSalesInvSubTab("inquiries")}
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${

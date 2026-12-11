@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 
+import CustomerCombobox from "@/components/customers/CustomerCombobox";
 import { type InventoryItem } from "@/services/inventory.service";
 import {
   posService,
@@ -26,7 +27,7 @@ import {
   type PosSale,
   type PosSalePaymentMethod,
 } from "@/services/pos.service";
-import { customersService, type CustomerListItem } from "@/services/customers.service";
+import { type CustomerListItem } from "@/services/customers.service";
 import Skeleton from "@/components/ui/Skeleton";
 
 interface CartItem {
@@ -39,7 +40,6 @@ interface CartItem {
 export default function PosTerminalPage() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [catalog, setCatalog] = useState<InventoryItem[]>([]);
-  const [customers, setCustomers] = useState<CustomerListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [catalogSearch, setCatalogSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("ALL");
@@ -47,7 +47,6 @@ export default function PosTerminalPage() {
   // Customer Selection
   const [isWalkIn, setIsWalkIn] = useState(true);
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerListItem | null>(null);
-  const [customerSearch, setCustomerSearch] = useState("");
   const [walkInName, setWalkInName] = useState("");
   const [walkInPhone, setWalkInPhone] = useState("");
 
@@ -67,12 +66,8 @@ export default function PosTerminalPage() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [catData, custData] = await Promise.all([
-        posService.getCatalog(),
-        customersService.getCustomers(),
-      ]);
+      const catData = await posService.getCatalog();
       setCatalog(catData || []);
-      setCustomers(custData || []);
     } catch (err: any) {
       const msg = err?.message || "Failed to initialize POS terminal.";
       setNotification({ type: "error", message: msg });
@@ -104,19 +99,6 @@ export default function PosTerminalPage() {
       return matchCat && matchSearch;
     });
   }, [catalog, selectedCategory, catalogSearch]);
-
-  // Filter Customers
-  const filteredCustomers = useMemo(() => {
-    if (!customerSearch) return customers.slice(0, 8);
-    return customers
-      .filter(
-        (c) =>
-          c.full_name.toLowerCase().includes(customerSearch.toLowerCase()) ||
-          c.phone.includes(customerSearch) ||
-          c.customer_number.toLowerCase().includes(customerSearch.toLowerCase())
-      )
-      .slice(0, 8);
-  }, [customers, customerSearch]);
 
   // Cart Actions
   const addToCart = (item: InventoryItem) => {
@@ -475,30 +457,13 @@ export default function PosTerminalPage() {
                       </button>
                     </div>
                   ) : (
-                    <div>
-                      <input
-                        type="text"
-                        placeholder="Search subscriber by name, account #, or phone..."
-                        value={customerSearch}
-                        onChange={(e) => setCustomerSearch(e.target.value)}
-                        className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
-                      />
-                      <div className="mt-1.5 max-h-32 overflow-y-auto divide-y divide-slate-800 rounded-lg border border-slate-700 bg-slate-800/80">
-                        {filteredCustomers.map((cust) => (
-                          <div
-                            key={cust.id}
-                            onClick={() => {
-                              setSelectedCustomer(cust);
-                              setCustomerSearch("");
-                            }}
-                            className="p-2 text-xs hover:bg-slate-700 cursor-pointer flex justify-between items-center"
-                          >
-                            <span className="font-medium text-slate-200">{cust.full_name}</span>
-                            <span className="text-[11px] font-mono text-slate-400">{cust.customer_number}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
+                    <CustomerCombobox
+                      value=""
+                      onChange={(_, cust) => {
+                        setSelectedCustomer(cust ?? null);
+                      }}
+                      placeholder="Search subscriber by name, account #, or phone..."
+                    />
                   )}
                 </div>
               )}

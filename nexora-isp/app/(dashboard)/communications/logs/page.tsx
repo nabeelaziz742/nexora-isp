@@ -14,6 +14,7 @@ import {
   Download,
 } from "lucide-react";
 
+import { formatEnumLabel } from "@/lib/format-label";
 import { communicationsService } from "@/services/communications.service";
 
 type CommunicationStatus =
@@ -22,7 +23,10 @@ type CommunicationStatus =
   | "SENT"
   | "DELIVERED"
   | "FAILED"
-  | "RETRY";
+  | "RETRY"
+  | "PROCESSING"
+  | "CANCELLED"
+  | "READ";
 
 interface CommunicationLog {
   id: string;
@@ -37,6 +41,7 @@ interface CommunicationLog {
   created_at: string;
   updated_at?: string;
   is_connected?: boolean;
+  can_retry?: boolean;
 }
 
 const PAGE_SIZE = 10;
@@ -190,12 +195,16 @@ export default function CommunicationLogsPage() {
   const stats = useMemo(() => {
     return {
       delivered: logs.filter(
-        (x) => x.status === "DELIVERED"
+        (x) =>
+          x.status === "DELIVERED" ||
+          x.status === "SENT" ||
+          x.status === "READ"
       ).length,
 
       pending: logs.filter(
         (x) =>
           x.status === "PENDING" ||
+          x.status === "PROCESSING" ||
           x.status === "QUEUED"
       ).length,
 
@@ -563,10 +572,7 @@ export default function CommunicationLogsPage() {
                         >
                           <Icon className="h-3.5 w-3.5" />
 
-                          {log.status.replaceAll(
-                            "_",
-                            " "
-                          )}
+                          {formatEnumLabel(log.status)}
                         </span>
                       </td>
 
@@ -593,6 +599,7 @@ export default function CommunicationLogsPage() {
                             <Eye className="h-4 w-4 text-cyan-400" />
                           </button>
 
+                          {log.can_retry !== false && (
                           <button
                             disabled={retryingId === log.id}
                             onClick={() => retryLog(log)}
@@ -604,6 +611,7 @@ export default function CommunicationLogsPage() {
                               }`}
                             />
                           </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -734,7 +742,7 @@ export default function CommunicationLogsPage() {
                   </p>
 
                   <p className="mt-2 text-white">
-                    {selectedLog.status}
+                    {formatEnumLabel(selectedLog.status)}
                   </p>
                 </div>
 
@@ -789,7 +797,7 @@ export default function CommunicationLogsPage() {
                 </p>
 
                 <div className="mt-2 rounded-md border border-[#202938] bg-[#080B10] p-4 text-[#CBD5E1]">
-                  {selectedLog.status}
+                  {formatEnumLabel(selectedLog.status)}
                 </div>
               </div>
             </div>

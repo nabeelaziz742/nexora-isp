@@ -278,7 +278,7 @@ class CollectionReminderDeliveryTests(WhatsAppTemplateFixtureMixin, TestCase):
         self.assertIn("Template name does not exist", job.failure_reason)
 
     @patch("communications.providers.whatsapp.requests.post")
-    def test_unconfigured_provider_marks_job_failed_without_calling_meta(self, mock_post):
+    def test_unconfigured_provider_marks_job_not_configured_without_calling_meta(self, mock_post):
         self.provider.is_connected = False
         self.provider.save()
 
@@ -286,4 +286,25 @@ class CollectionReminderDeliveryTests(WhatsAppTemplateFixtureMixin, TestCase):
 
         mock_post.assert_not_called()
         job = NotificationJob.objects.get(event_type="OVERDUE_REMINDER")
-        self.assertEqual(job.status, NotificationJob.Status.FAILED)
+        self.assertEqual(job.status, NotificationJob.Status.CANCELLED)
+        self.assertIn("Not configured", job.failure_reason)
+        self.assertFalse(CommunicationQueue.objects.exists())
+
+    @patch("communications.providers.whatsapp.requests.post")
+    def test_inactive_template_marks_job_not_configured_without_calling_meta(self, mock_post):
+        CommunicationTemplate.objects.create(
+            organization=self.organization,
+            communication_provider=self.provider,
+            name="Default - BILL_OVERDUE_REMINDER - WHATSAPP",
+            subject="Overdue",
+            body="Overdue notice",
+            status=CommunicationTemplate.Status.ARCHIVED,
+        )
+
+        self.collect()
+
+        mock_post.assert_not_called()
+        job = NotificationJob.objects.get(event_type="OVERDUE_REMINDER")
+        self.assertEqual(job.status, NotificationJob.Status.CANCELLED)
+        self.assertIn("template is not active", job.failure_reason)
+        self.assertFalse(CommunicationQueue.objects.exists())

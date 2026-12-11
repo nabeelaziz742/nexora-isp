@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner";
 
 import { canSeeCustomers, isFullDealerAccess, useDealerMe } from "@/components/dealers/DealerMeContext";
+import Pagination from "@/components/ui/Pagination";
 import { ApiError } from "@/services/api-error";
 import {
   dealerPortalService,
@@ -103,6 +104,9 @@ export default function DealerCustomersList({
   const [rows, setRows] = useState<DealerCustomerRow[]>([]);
   const [search, setSearch] = useState("");
   const [show, setShow] = useState<"" | "due" | "expiring">("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const pageSize = 25;
   const [loading, setLoading] = useState(showCustomers);
   const [error, setError] = useState("");
   const [action, setAction] = useState<Action>(null);
@@ -151,24 +155,32 @@ export default function DealerCustomersList({
   // Export
   const [exporting, setExporting] = useState<"" | "xlsx" | "pdf">("");
 
-  const loadRows = useCallback(async (query: string, filter: typeof show) => {
+  const loadRows = useCallback(async (query: string, filter: typeof show, page = 1) => {
     if (!showCustomers) {
       setLoading(false);
       return;
     }
     setLoading(true);
     try {
-      setRows((await dealerPortalService.getCustomers({ search: query, show: filter })).results);
+      const data = await dealerPortalService.getCustomers({
+        search: query,
+        show: filter,
+        page,
+        page_size: pageSize,
+      });
+      setRows(data.results);
+      setTotalCount(data.count);
+      setCurrentPage(page);
       setError("");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Unable to load your customers.");
     } finally {
       setLoading(false);
     }
-  }, [showCustomers]);
+  }, [showCustomers, pageSize]);
 
   useEffect(() => {
-    const timer = setTimeout(() => void loadRows(search.trim(), show), 300);
+    const timer = setTimeout(() => void loadRows(search.trim(), show, 1), 300);
     return () => clearTimeout(timer);
   }, [search, show, loadRows]);
 
@@ -219,7 +231,7 @@ export default function DealerCustomersList({
       }
       setAction(null);
       onChanged?.();
-      void loadRows(search.trim(), show);
+      void loadRows(search.trim(), show, currentPage);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "That could not be saved. Please try again.");
     } finally {
@@ -244,7 +256,7 @@ export default function DealerCustomersList({
           : `Unassigned ${selectedIds.length} customer(s).`,
       );
       setSelectedIds([]);
-      void loadRows(search.trim(), show);
+      void loadRows(search.trim(), show, currentPage);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Unable to assign customers.");
     } finally {
@@ -290,7 +302,7 @@ export default function DealerCustomersList({
       await dealerPortalService.updateCustomer(editRow.customer_id, editForm);
       toast.success(`Updated ${editForm.first_name}.`);
       setEditRow(null);
-      void loadRows(search.trim(), show);
+      void loadRows(search.trim(), show, currentPage);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Unable to update customer.");
     } finally {
@@ -308,7 +320,7 @@ export default function DealerCustomersList({
       setDeactivateRow(null);
       setDeactivateReason("");
       onChanged?.();
-      void loadRows(search.trim(), show);
+      void loadRows(search.trim(), show, currentPage);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Unable to deactivate customer.");
     } finally {
@@ -322,7 +334,7 @@ export default function DealerCustomersList({
       await dealerPortalService.reactivateCustomer(row.customer_id);
       toast.success(`${row.customer_name} reactivated.`);
       onChanged?.();
-      void loadRows(search.trim(), show);
+      void loadRows(search.trim(), show, currentPage);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Unable to reactivate customer.");
     } finally {
@@ -410,7 +422,7 @@ export default function DealerCustomersList({
           <button
             onClick={() => {
               onChanged?.();
-              void loadRows(search.trim(), show);
+              void loadRows(search.trim(), show, currentPage);
             }}
             aria-label="Refresh"
             className="h-11 rounded-lg border border-[#263142] px-3 text-slate-300 hover:bg-[#121821]"
@@ -731,6 +743,15 @@ export default function DealerCustomersList({
               );
             })}
           </ul>
+
+          <Pagination
+            currentPage={currentPage}
+            totalCount={totalCount}
+            pageSize={pageSize}
+            loading={loading}
+            itemLabel="customers"
+            onPageChange={(nextPage) => void loadRows(search.trim(), show, nextPage)}
+          />
         </>
       )}
 

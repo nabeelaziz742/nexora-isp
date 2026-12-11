@@ -24,6 +24,7 @@ import {
 import EmptyState from "@/components/ui/EmptyState";
 import ErrorState from "@/components/ui/ErrorState";
 import Skeleton from "@/components/ui/Skeleton";
+import { formatEnumLabel } from "@/lib/format-label";
 import { ApiError } from "@/services/api-error";
 import { suspensionService } from "@/services/suspension.service";
 import type {
@@ -358,7 +359,7 @@ export default function SuspensionsManagementPage() {
 
       {/* Tabs Navigation */}
       <div className="border-b border-slate-800">
-        <div className="flex space-x-8">
+        <div className="flex flex-wrap gap-x-6 gap-y-1">
           <button
             onClick={() => setActiveTab("eligibility")}
             className={`flex items-center gap-2 border-b-2 py-4 text-sm font-medium transition-colors ${
@@ -601,8 +602,13 @@ export default function SuspensionsManagementPage() {
                         <td className="px-4 py-3.5">
                           <span className="inline-flex items-center gap-1 rounded-full bg-red-500/10 px-2.5 py-0.5 text-xs font-medium text-red-400 border border-red-500/20">
                             <Power className="h-3 w-3" />
-                            SUSPENDED (Non-Payment)
+                            Suspended
                           </span>
+                          {item.suspension_reason && (
+                            <p className="mt-1 text-xs text-slate-400 max-w-xs truncate" title={item.suspension_reason}>
+                              {item.suspension_reason}
+                            </p>
+                          )}
                         </td>
                         <td className="px-4 py-3.5 text-right">
                           <div className="flex flex-wrap items-center justify-end gap-2">
@@ -669,12 +675,12 @@ export default function SuspensionsManagementPage() {
                           {log.event_type === "SUSPENSION" ? (
                             <span className="inline-flex items-center gap-1 rounded-full bg-red-500/10 px-2.5 py-0.5 text-xs font-medium text-red-400 border border-red-500/20">
                               <Power className="h-3 w-3" />
-                              SUSPENSION
+                              {formatEnumLabel(log.event_type)}
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-400 border border-emerald-500/20">
                               <CheckCircle2 className="h-3 w-3" />
-                              RESTORATION
+                              {formatEnumLabel(log.event_type)}
                             </span>
                           )}
                         </td>
@@ -683,7 +689,7 @@ export default function SuspensionsManagementPage() {
                           <div className="text-xs text-slate-400">{log.service_number}</div>
                         </td>
                         <td className="px-4 py-3.5 text-xs text-slate-300">
-                          <div>{log.trigger_type}</div>
+                          <div>{formatEnumLabel(log.trigger_type)}</div>
                           {log.actor_name && (
                             <div className="text-slate-500">By {log.actor_name}</div>
                           )}

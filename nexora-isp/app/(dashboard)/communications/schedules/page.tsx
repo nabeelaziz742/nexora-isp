@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 
 import {
   CalendarClock,
@@ -11,6 +11,7 @@ import {
   Power,
   Search,
   Trash2,
+  X,
 } from "lucide-react";
 import { communicationsService } from "@/services/communications.service";
 
@@ -18,9 +19,65 @@ export default function CommunicationSchedulesPage() {
   const [schedules, setSchedules] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const [showCreate, setShowCreate] = useState(false);
+  const [automations, setAutomations] = useState<any[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [form, setForm] = useState({
+    automation: "",
+    frequency: "DAILY",
+    next_run: "",
+    is_enabled: true,
+  });
+
   useEffect(() => {
     loadSchedules();
   }, []);
+
+  async function openCreate() {
+    setFormError(null);
+    setForm({ automation: "", frequency: "DAILY", next_run: "", is_enabled: true });
+    setShowCreate(true);
+    try {
+      const response = await communicationsService.getAutomations();
+      const items = Array.isArray(response)
+        ? response
+        : (response as any).results ?? [];
+      setAutomations(items);
+    } catch {
+      setAutomations([]);
+      setFormError("Failed to load automations.");
+    }
+  }
+
+  async function handleCreate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!form.automation) {
+      setFormError("Please select an automation rule.");
+      return;
+    }
+    if (!form.next_run) {
+      setFormError("Please choose the first run date and time.");
+      return;
+    }
+    setSubmitting(true);
+    setFormError(null);
+    try {
+      await communicationsService.createSchedule({
+        automation: form.automation,
+        frequency: form.frequency,
+        next_run: new Date(form.next_run).toISOString(),
+        is_enabled: form.is_enabled,
+      });
+      toast.success("Schedule created.");
+      setShowCreate(false);
+      await loadSchedules();
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : "Failed to create schedule.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   async function loadSchedules() {
     try {
@@ -76,13 +133,14 @@ export default function CommunicationSchedulesPage() {
           </p>
         </div>
 
-        <Link
-          href="/communications/schedules/create"
+        <button
+          type="button"
+          onClick={() => void openCreate()}
           className="flex items-center gap-2 rounded-lg bg-green-500 px-4 py-2 text-sm font-medium text-black hover:bg-green-400"
         >
           <Plus className="h-4 w-4" />
           Create Schedule
-        </Link>
+        </button>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -233,6 +291,101 @@ export default function CommunicationSchedulesPage() {
           </table>
         </div>
       </div>
+
+      {showCreate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <form
+            onSubmit={handleCreate}
+            className="w-full max-w-md space-y-4 border border-[#202938] bg-[#0D1117] p-6"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold text-white">Create Schedule</h3>
+              <button
+                type="button"
+                onClick={() => setShowCreate(false)}
+                className="text-[#64748B] hover:text-white"
+                aria-label="Close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {formError && (
+              <div className="border border-red-500/30 bg-red-500/10 p-2.5 text-xs text-red-400">
+                {formError}
+              </div>
+            )}
+
+            <div>
+              <label className="mb-1 block text-xs text-[#64748B]">Automation Rule *</label>
+              <select
+                required
+                value={form.automation}
+                onChange={(e) => setForm({ ...form, automation: e.target.value })}
+                className="w-full border border-[#202938] bg-[#080B10] px-3 py-2 text-sm text-white outline-none"
+              >
+                <option value="">Select automation...</option>
+                {automations.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs text-[#64748B]">Frequency *</label>
+              <select
+                value={form.frequency}
+                onChange={(e) => setForm({ ...form, frequency: e.target.value })}
+                className="w-full border border-[#202938] bg-[#080B10] px-3 py-2 text-sm text-white outline-none"
+              >
+                <option value="DAILY">Daily</option>
+                <option value="WEEKLY">Weekly</option>
+                <option value="MONTHLY">Monthly</option>
+                <option value="ONCE">One Time</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs text-[#64748B]">First Run *</label>
+              <input
+                type="datetime-local"
+                required
+                value={form.next_run}
+                onChange={(e) => setForm({ ...form, next_run: e.target.value })}
+                className="w-full border border-[#202938] bg-[#080B10] px-3 py-2 text-sm text-white outline-none"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 text-xs text-[#CBD5E1]">
+              <input
+                type="checkbox"
+                checked={form.is_enabled}
+                onChange={(e) => setForm({ ...form, is_enabled: e.target.checked })}
+              />
+              Enabled
+            </label>
+
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowCreate(false)}
+                className="border border-[#202938] px-4 py-2 text-sm text-[#CBD5E1] hover:bg-[#111827]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="bg-green-500 px-4 py-2 text-sm font-medium text-black hover:bg-green-400 disabled:opacity-50"
+              >
+                {submitting ? "Creating..." : "Create Schedule"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

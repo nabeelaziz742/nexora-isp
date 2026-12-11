@@ -55,6 +55,8 @@ export interface OverdueEligibilityItem {
   active_ptp_id: string | null;
   is_eligible_for_suspension: boolean;
   is_warning_eligible: boolean;
+  suspension_reason?: string;
+  suspended_at?: string | null;
   unpaid_invoices: Array<{
     invoice_id: string;
     invoice_number: string;

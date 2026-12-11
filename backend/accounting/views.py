@@ -72,8 +72,9 @@ class AccountingOverviewView(APIView):
                 journal_entry__status=JournalEntry.Status.POSTED,
             )
         )
-        total_cash_dr = cash_bank_lines.aggregate(s=Sum("debit"))["s"] or Decimal("0.00")
-        total_cash_cr = cash_bank_lines.aggregate(s=Sum("credit"))["s"] or Decimal("0.00")
+        cash_totals = cash_bank_lines.aggregate(dr=Sum("debit"), cr=Sum("credit"))
+        total_cash_dr = cash_totals["dr"] or Decimal("0.00")
+        total_cash_cr = cash_totals["cr"] or Decimal("0.00")
         cash_bank_balance = total_cash_dr - total_cash_cr
 
         # Accounts Receivable
@@ -85,8 +86,9 @@ class AccountingOverviewView(APIView):
                 journal_entry__status=JournalEntry.Status.POSTED,
             )
         )
-        ar_dr = ar_lines.aggregate(s=Sum("debit"))["s"] or Decimal("0.00")
-        ar_cr = ar_lines.aggregate(s=Sum("credit"))["s"] or Decimal("0.00")
+        ar_totals = ar_lines.aggregate(dr=Sum("debit"), cr=Sum("credit"))
+        ar_dr = ar_totals["dr"] or Decimal("0.00")
+        ar_cr = ar_totals["cr"] or Decimal("0.00")
         receivables_balance = ar_dr - ar_cr
 
         # MTD Revenue
@@ -100,8 +102,9 @@ class AccountingOverviewView(APIView):
                 journal_entry__date__lte=today,
             )
         )
-        rev_cr = rev_lines.aggregate(s=Sum("credit"))["s"] or Decimal("0.00")
-        rev_dr = rev_lines.aggregate(s=Sum("debit"))["s"] or Decimal("0.00")
+        rev_totals = rev_lines.aggregate(dr=Sum("debit"), cr=Sum("credit"))
+        rev_cr = rev_totals["cr"] or Decimal("0.00")
+        rev_dr = rev_totals["dr"] or Decimal("0.00")
         mtd_revenue = rev_cr - rev_dr
 
         # MTD Expenses
@@ -115,8 +118,9 @@ class AccountingOverviewView(APIView):
                 journal_entry__date__lte=today,
             )
         )
-        exp_dr = exp_lines.aggregate(s=Sum("debit"))["s"] or Decimal("0.00")
-        exp_cr = exp_lines.aggregate(s=Sum("credit"))["s"] or Decimal("0.00")
+        exp_totals = exp_lines.aggregate(dr=Sum("debit"), cr=Sum("credit"))
+        exp_dr = exp_totals["dr"] or Decimal("0.00")
+        exp_cr = exp_totals["cr"] or Decimal("0.00")
         mtd_expenses = exp_dr - exp_cr
 
         net_margin = mtd_revenue - mtd_expenses

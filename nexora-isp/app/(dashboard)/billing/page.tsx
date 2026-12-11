@@ -24,11 +24,12 @@ import {
   useState,
 } from "react";
 
+import CustomerCombobox from "@/components/customers/CustomerCombobox";
 import Pagination from "@/components/ui/Pagination";
+import { formatEnumLabel } from "@/lib/format-label";
 import { billingService } from "@/services/billing.service";
 import {
   customersService,
-  type CustomerListItem,
   type CustomerServiceAccount,
 } from "@/services/customers.service";
 
@@ -201,13 +202,6 @@ export default function BillingPage() {
     useState(false);
 
   const [showGenerateModal, setShowGenerateModal] =
-    useState(false);
-
-  const [customers, setCustomers] = useState<
-    CustomerListItem[]
-  >([]);
-
-  const [loadingCustomers, setLoadingCustomers] =
     useState(false);
 
   const [selectedCustomerId, setSelectedCustomerId] =
@@ -421,24 +415,11 @@ export default function BillingPage() {
     }
   }
 
-  async function openGenerateInvoiceModal() {
+  function openGenerateInvoiceModal() {
     setShowGenerateModal(true);
 
     setGenerateError("");
     setGenerateSuccess(false);
-
-    setLoadingCustomers(true);
-
-    try {
-      const data =
-        await customersService.getCustomers({ page_size: 100 });
-
-      setCustomers(data);
-    } catch {
-      setGenerateError("Unable to load customers.");
-    } finally {
-      setLoadingCustomers(false);
-    }
   }
 
   function closeGenerateInvoiceModal() {
@@ -451,7 +432,6 @@ export default function BillingPage() {
     setSelectedCustomerId("");
     setSelectedServiceAccountId("");
 
-    setCustomers([]);
     setServiceAccounts([]);
 
     setBillingMonth(today.getMonth() + 1);
@@ -1164,32 +1144,13 @@ export default function BillingPage() {
                   Customer
                 </label>
 
-                <select
+                <CustomerCombobox
+                  required
                   value={selectedCustomerId}
-                  onChange={(e) =>
-                    void handleCustomerChange(e.target.value)
-                  }
-                  disabled={loadingCustomers}
-                  className="h-10 w-full border border-[#202938] bg-[#080B10] px-3 text-sm text-white"
-                >
-                  <option value="">
-                    {loadingCustomers
-                      ? "Loading customers..."
-                      : "Select Customer"}
-                  </option>
-
-                  {customers.map((customer) => (
-                    <option
-                      key={customer.id}
-                      value={customer.id}
-                    >
-                      {customer.full_name}
-                      {" - "}
-                      {customer.customer_number}
-                    </option>
-                  ))}
-                </select>
-
+                  onChange={(custId) => {
+                    void handleCustomerChange(custId);
+                  }}
+                />
               </div>
 
               <div>
@@ -1233,7 +1194,7 @@ export default function BillingPage() {
 
                       {" • "}
 
-                      {service.status}
+                      {formatEnumLabel(service.status)}
 
                     </option>
 

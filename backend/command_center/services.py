@@ -193,6 +193,7 @@ def get_command_center_summary(
     invoice_line_total = (
         InvoiceLine.objects
         .for_organization(organization)
+        .exclude(invoice__status=Invoice.Status.CANCELLED)
         .aggregate(total=Sum("amount"))["total"]
         or Decimal("0.00")
     )
@@ -200,8 +201,47 @@ def get_command_center_summary(
     collected_total = (
         PaymentAllocation.objects
         .for_organization(organization)
+        .exclude(invoice__status=Invoice.Status.CANCELLED)
         .aggregate(total=Sum("amount"))["total"]
         or Decimal("0.00")
+    )
+
+    open_invoiced_total = (
+        InvoiceLine.objects
+        .for_organization(organization)
+        .filter(
+            invoice__status__in=[
+                Invoice.Status.UNPAID,
+                Invoice.Status.PARTIALLY_PAID,
+            ]
+        )
+        .aggregate(total=Sum("amount"))["total"]
+        or Decimal("0.00")
+    )
+    open_allocated_total = (
+        PaymentAllocation.objects
+        .for_organization(organization)
+        .filter(
+            invoice__status__in=[
+                Invoice.Status.UNPAID,
+                Invoice.Status.PARTIALLY_PAID,
+            ]
+        )
+        .aggregate(total=Sum("amount"))["total"]
+        or Decimal("0.00")
+    )
+    open_written_off_total = (
+        invoices.filter(
+            status__in=[
+                Invoice.Status.UNPAID,
+                Invoice.Status.PARTIALLY_PAID,
+            ]
+        ).aggregate(total=Sum("written_off_amount"))["total"]
+        or Decimal("0.00")
+    )
+    outstanding_total = max(
+        open_invoiced_total - open_allocated_total - open_written_off_total,
+        Decimal("0.00"),
     )
 
     total_network_nodes = network_nodes.count()
@@ -337,9 +377,7 @@ def get_command_center_summary(
 
         invoiced_amount=invoice_line_total,
         collected_amount=collected_total,
-        outstanding_amount=(
-            invoice_line_total - collected_total
-        ),
+        outstanding_amount=outstanding_total,
 
         open_complaints=_count_by_status(
             complaints,

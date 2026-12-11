@@ -465,11 +465,13 @@ class ServiceSuspensionRequestView(APIView):
     permission_classes = [IsOrganizationStaffOrOwner]
 
     def post(self, request, service_account_id):
+        reason = str(request.data.get("reason", "") or "").strip()
         try:
             result = request_service_suspension(
                 organization=request.organization,
                 service_account_id=service_account_id,
                 requested_by=request.user,
+                reason=reason,
             )
         except ServiceLifecycleError as exc:
             return Response(

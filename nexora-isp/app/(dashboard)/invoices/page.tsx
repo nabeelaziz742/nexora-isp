@@ -19,12 +19,12 @@ import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import CustomerCombobox from "@/components/customers/CustomerCombobox";
 import Pagination from "@/components/ui/Pagination";
 import { billingService } from "@/services/billing.service";
 import {
   customersService,
   type CustomerDetail,
-  type CustomerListItem,
 } from "@/services/customers.service";
 
 import type {
@@ -36,6 +36,7 @@ import type {
   InvoiceStatus,
   PaymentMethod,
 } from "@/types/billing";
+import { formatEnumLabel } from "@/lib/format-label";
 
 const statusConfig: Record<
   InvoiceStatus,
@@ -146,7 +147,6 @@ export default function InvoicesPage() {
 
   // Custom Invoice Modal
   const [isCustomInvoiceOpen, setIsCustomInvoiceOpen] = useState(false);
-  const [customersList, setCustomersList] = useState<CustomerListItem[]>([]);
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
   const [selectedCustomerDetail, setSelectedCustomerDetail] = useState<CustomerDetail | null>(null);
   const [selectedServiceId, setSelectedServiceId] = useState("");
@@ -203,17 +203,8 @@ export default function InvoicesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter, dueStateFilter, search, billingPeriod]);
 
-  // Load Customers for Custom Invoice
-  const handleOpenCustomInvoiceModal = async () => {
+  const handleOpenCustomInvoiceModal = () => {
     setIsCustomInvoiceOpen(true);
-    if (customersList.length === 0) {
-      try {
-        const res = await customersService.getCustomers({ page_size: 100 });
-        setCustomersList(res);
-      } catch {
-        toast.error("Failed to load customer list.");
-      }
-    }
   };
 
   const handleOpenDetail = async (invoiceId: string) => {
@@ -236,7 +227,8 @@ export default function InvoicesPage() {
 
     try {
       setSubmittingPayment(true);
-      await billingService.recordInvoicePayment(payModalInvoice.id, {
+      const targetId = payModalInvoice.id;
+      await billingService.recordInvoicePayment(targetId, {
         amount: payAmount,
         payment_method: payMethod,
         reference: payReference.trim(),
@@ -248,6 +240,10 @@ export default function InvoicesPage() {
       setPayReference("");
       setPayNotes("");
       await loadData();
+      if (isDetailDrawerOpen && selectedInvoice?.id === targetId) {
+        const refreshed = await billingService.getInvoice(targetId);
+        setSelectedInvoice(refreshed);
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to record payment.");
     } finally {
@@ -265,11 +261,16 @@ export default function InvoicesPage() {
 
     try {
       setSubmittingCancel(true);
-      await billingService.cancelInvoice(cancelModalInvoice.id, cancelReason);
+      const targetId = cancelModalInvoice.id;
+      await billingService.cancelInvoice(targetId, cancelReason);
       toast.success(`Invoice ${cancelModalInvoice.invoice_number} cancelled.`);
       setCancelModalInvoice(null);
       setCancelReason("");
       await loadData();
+      if (isDetailDrawerOpen && selectedInvoice?.id === targetId) {
+        const refreshed = await billingService.getInvoice(targetId);
+        setSelectedInvoice(refreshed);
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to cancel invoice.");
     } finally {
@@ -287,11 +288,16 @@ export default function InvoicesPage() {
 
     try {
       setSubmittingWriteOff(true);
-      await billingService.writeOffInvoice(writeOffModalInvoice.id, writeOffReason);
+      const targetId = writeOffModalInvoice.id;
+      await billingService.writeOffInvoice(targetId, writeOffReason);
       toast.success(`Invoice ${writeOffModalInvoice.invoice_number} written off as bad debt.`);
       setWriteOffModalInvoice(null);
       setWriteOffReason("");
       await loadData();
+      if (isDetailDrawerOpen && selectedInvoice?.id === targetId) {
+        const refreshed = await billingService.getInvoice(targetId);
+        setSelectedInvoice(refreshed);
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to write off invoice.");
     } finally {
@@ -305,7 +311,8 @@ export default function InvoicesPage() {
 
     try {
       setSubmittingRecovery(true);
-      await billingService.recoverBadDebt(recoverModalInvoice.id, {
+      const targetId = recoverModalInvoice.id;
+      await billingService.recoverBadDebt(targetId, {
         amount: recoverAmount,
         payment_method: recoverMethod,
         reference: recoverReference.trim(),
@@ -317,6 +324,10 @@ export default function InvoicesPage() {
       setRecoverReference("");
       setRecoverNotes("");
       await loadData();
+      if (isDetailDrawerOpen && selectedInvoice?.id === targetId) {
+        const refreshed = await billingService.getInvoice(targetId);
+        setSelectedInvoice(refreshed);
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to record recovery.");
     } finally {
@@ -359,7 +370,7 @@ export default function InvoicesPage() {
       setSelectedCustomerId("");
       setSelectedServiceId("");
       setCustomLineItems([{ description: "Monthly Broadband Service", amount: "", quantity: 1 }]);
-      await loadData();
+      await loadData(1);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to generate custom invoice.");
     } finally {
@@ -379,7 +390,7 @@ export default function InvoicesPage() {
         `Monthly Run: ${res.generated_invoices} generated, ${res.skipped_existing_invoices} skipped, ${res.failed_services} failed.`
       );
       setIsMonthlyRunOpen(false);
-      await loadData();
+      await loadData(1);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to execute monthly billing run.");
     } finally {
@@ -482,9 +493,17 @@ export default function InvoicesPage() {
               Total Collected
             </span>
             <p className="mt-1 font-mono text-base font-bold text-emerald-400">
-              {formatMoney(summary.total_paid, summary.currency)}
+              {formatMoney(
+                summary.total_collected ??
+                  Number(summary.total_paid || 0) + Number(summary.total_advance || 0),
+                summary.currency,
+              )}
             </p>
-            <span className="text-[10px] text-emerald-500/80">{summary.paid_count} fully paid</span>
+            <span className="text-[10px] text-emerald-500/80">
+              {Number(summary.total_advance || 0) > 0
+                ? `${summary.paid_count} paid • incl. advance`
+                : `${summary.paid_count} fully paid`}
+            </span>
           </div>
 
           <div className="border border-[var(--border)] bg-[var(--surface)] p-4">
@@ -541,12 +560,12 @@ export default function InvoicesPage() {
 
           <div className="border border-[var(--border)] bg-[var(--surface)] p-4">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-sky-400">
-              Customer Advance
+              Advance Received
             </span>
             <p className="mt-1 font-mono text-base font-bold text-sky-400">
               {formatMoney(summary.total_advance, summary.currency)}
             </p>
-            <span className="text-[10px] text-[var(--text-muted)]">Applied to next invoices</span>
+            <span className="text-[10px] text-[var(--text-muted)]">Unallocated credit for next invoices</span>
           </div>
         </div>
       )}
@@ -794,7 +813,7 @@ export default function InvoicesPage() {
                       {selectedInvoice.invoice_number}
                     </span>
                     <span className={`border px-2 py-0.5 text-[9px] font-bold uppercase ${statusConfig[selectedInvoice.status].badge}`}>
-                      {selectedInvoice.status}
+                      {formatEnumLabel(selectedInvoice.status)}
                     </span>
                   </div>
                   <h2 className="mt-1 text-lg font-bold text-white">
@@ -882,7 +901,7 @@ export default function InvoicesPage() {
                           {selectedInvoice.allocations.map((alloc) => (
                             <tr key={alloc.id}>
                               <td className="p-3 font-mono font-semibold text-blue-400">{alloc.payment_number}</td>
-                              <td className="p-3 text-zinc-300">{alloc.payment_method}</td>
+                              <td className="p-3 text-zinc-300">{formatEnumLabel(alloc.payment_method)}</td>
                               <td className="p-3 text-[var(--text-muted)]">{formatDate(alloc.paid_at)}</td>
                               <td className="p-3 text-right font-mono font-bold text-emerald-400">{formatMoney(alloc.amount)}</td>
                             </tr>
@@ -1328,12 +1347,11 @@ export default function InvoicesPage() {
             <form onSubmit={handleCreateCustomInvoice} className="mt-4 space-y-4">
               {/* Select Customer */}
               <div>
-                <label className="block text-xs font-semibold text-white">Select Subscriber *</label>
-                <select
+                <label className="mb-1 block text-xs font-semibold text-white">Select Subscriber *</label>
+                <CustomerCombobox
                   required
                   value={selectedCustomerId}
-                  onChange={async (e) => {
-                    const cId = e.target.value;
+                  onChange={async (cId) => {
                     setSelectedCustomerId(cId);
                     if (!cId) {
                       setSelectedCustomerDetail(null);
@@ -1353,15 +1371,7 @@ export default function InvoicesPage() {
                       setSelectedServiceId("");
                     }
                   }}
-                  className="mt-1 h-9 w-full border border-[var(--border)] bg-[var(--background)] px-3 text-xs text-white focus:border-blue-500 focus:outline-none"
-                >
-                  <option value="">Select customer...</option>
-                  {customersList.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.full_name} ({c.customer_number}) - {c.phone}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
 
               {/* Select Service Account */}
@@ -1445,14 +1455,17 @@ export default function InvoicesPage() {
 
                 <div className="mt-3 space-y-2">
                   {customLineItems.map((item, idx) => (
-                    <div key={idx} className="flex items-center gap-2">
+                    <div
+                      key={idx}
+                      className="grid grid-cols-[minmax(0,1fr)_4rem_6.5rem_auto] items-center gap-2"
+                    >
                       <input
                         type="text"
                         required
                         placeholder="Item description (e.g. ONT Router Fee, Installation Service)..."
                         value={item.description}
                         onChange={(e) => updateLineItem(idx, "description", e.target.value)}
-                        className="h-8 flex-1 border border-[var(--border)] bg-[var(--background)] px-2.5 text-xs text-white focus:border-blue-500 focus:outline-none"
+                        className="h-8 min-w-0 w-full border border-[var(--border)] bg-[var(--background)] px-2.5 text-xs text-white focus:border-blue-500 focus:outline-none"
                       />
                       <input
                         type="number"
@@ -1460,7 +1473,7 @@ export default function InvoicesPage() {
                         placeholder="Qty"
                         value={item.quantity || 1}
                         onChange={(e) => updateLineItem(idx, "quantity", Number(e.target.value))}
-                        className="h-8 w-16 border border-[var(--border)] bg-[var(--background)] px-2 text-center text-xs text-white focus:border-blue-500 focus:outline-none"
+                        className="h-8 w-full border border-[var(--border)] bg-[var(--background)] px-2 text-center text-xs text-white focus:border-blue-500 focus:outline-none"
                       />
                       <input
                         type="number"
@@ -1469,9 +1482,9 @@ export default function InvoicesPage() {
                         placeholder="Amount"
                         value={item.amount}
                         onChange={(e) => updateLineItem(idx, "amount", e.target.value)}
-                        className="h-8 w-28 border border-[var(--border)] bg-[var(--background)] px-2 text-right font-mono text-xs text-white focus:border-blue-500 focus:outline-none"
+                        className="h-8 w-full border border-[var(--border)] bg-[var(--background)] px-2 text-right font-mono text-xs text-white focus:border-blue-500 focus:outline-none"
                       />
-                      {customLineItems.length > 1 && (
+                      {customLineItems.length > 1 ? (
                         <button
                           type="button"
                           onClick={() => removeLineItem(idx)}
@@ -1479,6 +1492,8 @@ export default function InvoicesPage() {
                         >
                           <Trash2 className="size-3.5" />
                         </button>
+                      ) : (
+                        <span className="w-0" />
                       )}
                     </div>
                   ))}

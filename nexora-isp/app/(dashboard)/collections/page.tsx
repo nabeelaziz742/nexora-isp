@@ -16,12 +16,13 @@ import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import CustomerCombobox from "@/components/customers/CustomerCombobox";
 import Pagination from "@/components/ui/Pagination";
+import { formatEnumLabel } from "@/lib/format-label";
 import { billingService } from "@/services/billing.service";
 import {
   customersService,
   type CustomerDetail,
-  type CustomerListItem,
 } from "@/services/customers.service";
 
 import type {
@@ -89,7 +90,6 @@ export default function CollectionsPage() {
 
   // New Payment Collection Modal
   const [isNewCollectionOpen, setIsNewCollectionOpen] = useState(false);
-  const [customersList, setCustomersList] = useState<CustomerListItem[]>([]);
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
   const [selectedCustomerDetail, setSelectedCustomerDetail] = useState<CustomerDetail | null>(null);
   const [selectedServiceId, setSelectedServiceId] = useState("");
@@ -184,7 +184,7 @@ export default function CollectionsPage() {
       setReversalTarget(null);
       setReversalReason("");
       setReversalReference("");
-      await loadPayments();
+      await loadPayments(currentPage);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to reverse payment.");
     } finally {
@@ -193,16 +193,8 @@ export default function CollectionsPage() {
   };
 
   // Open New Collection Modal
-  const handleOpenNewCollection = async () => {
+  const handleOpenNewCollection = () => {
     setIsNewCollectionOpen(true);
-    if (customersList.length === 0) {
-      try {
-        const res = await customersService.getCustomers({ page_size: 100 });
-        setCustomersList(res);
-      } catch {
-        toast.error("Failed to load customers.");
-      }
-    }
   };
 
   // When customer changes, load their unpaid invoices
@@ -277,7 +269,7 @@ export default function CollectionsPage() {
       setCollectAmount("");
       setCollectReference("");
       setCollectNotes("");
-      await loadPayments();
+      await loadPayments(1);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to record collection.");
     } finally {
@@ -489,7 +481,7 @@ export default function CollectionsPage() {
                       </td>
                       <td className="px-4 py-3">
                         <span className="border border-[var(--border)] bg-[var(--background)] px-2 py-0.5 text-[10px] font-semibold text-zinc-300">
-                          {pay.payment_method}
+                          {formatEnumLabel(pay.payment_method)}
                         </span>
                       </td>
                       <td className="px-4 py-3 font-mono text-[11px] text-[var(--text-muted)]">
@@ -623,7 +615,7 @@ export default function CollectionsPage() {
                   <div>
                     <span className="text-[10px] font-bold uppercase text-emerald-300">Amount Received</span>
                     <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                      Method: {selectedReceipt.payment_method} {selectedReceipt.reference ? `(Ref: ${selectedReceipt.reference})` : ""}
+                      Method: {formatEnumLabel(selectedReceipt.payment_method)} {selectedReceipt.reference ? `(Ref: ${selectedReceipt.reference})` : ""}
                     </p>
                   </div>
                   <p className="font-mono text-2xl font-bold text-emerald-400">
@@ -780,20 +772,14 @@ export default function CollectionsPage() {
             <form onSubmit={handleRecordCollection} className="mt-4 space-y-4">
               {/* Select Customer */}
               <div>
-                <label className="block text-xs font-semibold text-white">Select Subscriber *</label>
-                <select
+                <label className="mb-1 block text-xs font-semibold text-white">Select Subscriber *</label>
+                <CustomerCombobox
                   required
                   value={selectedCustomerId}
-                  onChange={(e) => void handleCustomerChange(e.target.value)}
-                  className="mt-1 h-9 w-full border border-[var(--border)] bg-[var(--background)] px-3 text-xs text-white focus:border-blue-500 focus:outline-none"
-                >
-                  <option value="">Select customer...</option>
-                  {customersList.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.full_name} ({c.customer_number}) - {c.phone}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(custId) => {
+                    void handleCustomerChange(custId);
+                  }}
+                />
               </div>
 
               {/* Select Service */}

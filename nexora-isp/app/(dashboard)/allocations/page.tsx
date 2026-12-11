@@ -20,6 +20,7 @@ import {
 import EmptyState from "@/components/ui/EmptyState";
 import ErrorState from "@/components/ui/ErrorState";
 import Skeleton from "@/components/ui/Skeleton";
+import { formatEnumLabel } from "@/lib/format-label";
 import { ApiError } from "@/services/api-error";
 import {
   AllocationPriority,
@@ -136,7 +137,7 @@ export default function RecoveryAllocationsPage() {
       });
 
       setStatusModalAllocation(null);
-      loadAllocations();
+      await loadAllocations();
     } catch (err) {
       setStatusModalError(
         err instanceof ApiError
@@ -175,7 +176,7 @@ export default function RecoveryAllocationsPage() {
       });
 
       setReassignModalAllocation(null);
-      loadAllocations();
+      await loadAllocations();
     } catch (err) {
       setReassignModalError(
         err instanceof ApiError
@@ -439,7 +440,7 @@ export default function RecoveryAllocationsPage() {
                             : "bg-blue-500/20 text-blue-300 border border-blue-500/30"
                         }`}
                       >
-                        {item.priority}
+                        {formatEnumLabel(item.priority)}
                       </span>
                     </td>
 
@@ -459,7 +460,7 @@ export default function RecoveryAllocationsPage() {
                             : "bg-amber-500/20 text-amber-300 border border-amber-500/30"
                         }`}
                       >
-                        {item.status.replace("_", " ")}
+                        {formatEnumLabel(item.status)}
                       </span>
                     </td>
 
@@ -560,10 +561,10 @@ export default function RecoveryAllocationsPage() {
                 <div>
                   <span className="text-slate-500">Current Lifecycle Status:</span>
                   <p className="font-semibold text-blue-400 mt-0.5">
-                    {viewingAllocation.status}
+                    {formatEnumLabel(viewingAllocation.status)}
                   </p>
                   <p className="text-slate-500 text-[11px]">
-                    Priority: {viewingAllocation.priority}
+                    Priority: {formatEnumLabel(viewingAllocation.priority)}
                   </p>
                 </div>
 
@@ -613,7 +614,7 @@ export default function RecoveryAllocationsPage() {
                   Update Recovery Workflow
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Case {statusModalAllocation.allocation_number} • Current: {statusModalAllocation.status}
+                  Case {statusModalAllocation.allocation_number} • Current: {formatEnumLabel(statusModalAllocation.status)}
                 </p>
               </div>
               <button

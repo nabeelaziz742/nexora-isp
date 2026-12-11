@@ -32,7 +32,7 @@ import React, {
   useState,
 } from "react";
 
-import { customersService } from "@/services/customers.service";
+import CustomerCombobox from "@/components/customers/CustomerCombobox";
 import { staffService, OrganizationStaff } from "@/services/staff-service";
 import {
   Complaint,
@@ -46,6 +46,7 @@ import {
   SupportDashboardMetrics,
   supportService,
 } from "@/services/support.service";
+import { formatEnumLabel } from "@/lib/format-label";
 
 function formatDate(value: string | null) {
   if (!value) return "—";
@@ -138,7 +139,7 @@ function getStatusBadge(status: ComplaintStatus) {
     case "OPEN":
       return (
         <span className="inline-flex items-center gap-1 border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 text-[10px] font-medium text-blue-400">
-          <Clock className="h-3 w-3" /> {status}
+          <Clock className="h-3 w-3" /> {formatEnumLabel(status)}
         </span>
       );
     case "ASSIGNED":
@@ -181,7 +182,7 @@ function getStatusBadge(status: ComplaintStatus) {
     case "CLOSED":
       return (
         <span className="inline-flex items-center gap-1 border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-[10px] font-medium text-slate-400">
-          <Lock className="h-3 w-3" /> {status}
+          <Lock className="h-3 w-3" /> {formatEnumLabel(status)}
         </span>
       );
     case "CANCELLED":
@@ -308,7 +309,6 @@ export default function SupportPage() {
   const [feedbackNotes, setFeedbackNotes] = useState("");
 
   // New Complaint Registration
-  const [customers, setCustomers] = useState<any[]>([]);
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
   const [newCategory, setNewCategory] = useState<ComplaintCategory>("CONNECTIVITY");
   const [newPriority, setNewPriority] = useState<ComplaintPriority>("MEDIUM");
@@ -346,13 +346,6 @@ export default function SupportPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
-
-  // Load customer list when opening new ticket modal
-  useEffect(() => {
-    if (isNewTicketOpen) {
-      customersService.getCustomers({ limit: 100 } as any).then(setCustomers).catch(console.error);
-    }
-  }, [isNewTicketOpen]);
 
   // Refresh single complaint for Drawer
   const refreshSelectedComplaint = async (complaintId: string) => {
@@ -651,7 +644,7 @@ export default function SupportPage() {
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex border-b border-[#202938]">
+      <div className="flex flex-wrap border-b border-[#202938]">
         <button
           onClick={() => setActiveTab("TICKETS")}
           className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-xs font-semibold transition-colors ${
@@ -954,7 +947,7 @@ export default function SupportPage() {
                       </td>
                       <td className="px-4 py-3">
                         <span className="border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 text-[10px] text-blue-300">
-                          {inc.status}
+                          {formatEnumLabel(inc.status)}
                         </span>
                       </td>
                       <td className="px-4 py-3 font-semibold text-blue-400">
@@ -1124,7 +1117,7 @@ export default function SupportPage() {
                   <div className="border-t border-[#202938] pt-3">
                     <span className="text-[10px] uppercase font-semibold text-emerald-400">Technical Resolution</span>
                     <p className="mt-1 text-xs text-emerald-300 font-medium">
-                      Diagnosis: {selectedComplaint.diagnosis_category}
+                      Diagnosis: {formatEnumLabel(selectedComplaint.diagnosis_category)}
                     </p>
                     <p className="mt-0.5 text-xs text-slate-300">
                       {selectedComplaint.resolution_summary}
@@ -1218,22 +1211,14 @@ export default function SupportPage() {
 
             <form onSubmit={handleCreateComplaint} className="mt-4 space-y-4 text-xs">
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
                   Select Customer *
                 </label>
-                <select
-                  value={selectedCustomerId}
-                  onChange={(e) => setSelectedCustomerId(e.target.value)}
-                  className="mt-1 w-full border border-[#202938] bg-[#121821] p-2 text-xs text-[#F8FAFC] focus:border-blue-500 focus:outline-none"
+                <CustomerCombobox
                   required
-                >
-                  <option value="">— Select Customer —</option>
-                  {customers.map((cust: any) => (
-                    <option key={cust.id} value={cust.id}>
-                      {cust.customer_number} — {cust.full_name} ({cust.phone})
-                    </option>
-                  ))}
-                </select>
+                  value={selectedCustomerId}
+                  onChange={(custId) => setSelectedCustomerId(custId)}
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3">

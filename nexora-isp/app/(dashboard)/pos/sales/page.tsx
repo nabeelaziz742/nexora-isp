@@ -22,6 +22,7 @@ import {
 } from "@/services/pos.service";
 import Pagination from "@/components/ui/Pagination";
 import Skeleton from "@/components/ui/Skeleton";
+import { formatEnumLabel } from "@/lib/format-label";
 
 export default function PosSalesRegisterPage() {
   const [sales, setSales] = useState<PosSale[]>([]);
@@ -288,7 +289,7 @@ export default function PosSalesRegisterPage() {
                       )}
                     </td>
                     <td className="px-4 py-3.5">
-                      <span className="font-medium text-slate-300">{sale.payment_method}</span>
+                      <span className="font-medium text-slate-300">{formatEnumLabel(sale.payment_method)}</span>
                       {sale.payment_reference && (
                         <div className="text-[10px] text-slate-500 font-mono truncate max-w-[120px]">
                           Ref: {sale.payment_reference}
@@ -309,7 +310,7 @@ export default function PosSalesRegisterPage() {
                             : "bg-rose-500/10 text-rose-400 border-rose-500/20"
                         }`}
                       >
-                        {sale.status}
+                        {formatEnumLabel(sale.status)}
                       </span>
                     </td>
                     <td className="px-4 py-3.5">
@@ -397,7 +398,7 @@ export default function PosSalesRegisterPage() {
                 )}
                 <p>
                   <span className="text-slate-500 print:text-black font-medium">Payment: </span>
-                  {selectedReceiptSale.payment_method}
+                  {formatEnumLabel(selectedReceiptSale.payment_method)}
                 </p>
                 {selectedReceiptSale.journal_entry_number && (
                   <p className="font-mono text-[10px] text-slate-400 print:text-black">

@@ -238,6 +238,40 @@ def _deliver_invoice_notification(
             notification_job.save(update_fields=["status", "failure_reason", "updated_at"])
             return
 
+        from communications.models import CommunicationProvider, CommunicationTemplate
+
+        channel = (notification_job.channel or "").upper()
+        provider = (
+            CommunicationProvider.objects.filter(
+                organization=organization,
+                provider_type=channel,
+                status=CommunicationProvider.Status.ACTIVE,
+                is_connected=True,
+            )
+            .order_by("-is_default", "created_at")
+            .first()
+        )
+        not_configured_reason = ""
+        if provider is None:
+            not_configured_reason = f"Not configured: no connected {channel} provider."
+        else:
+            template = CommunicationTemplate.objects.filter(
+                organization=organization,
+                communication_provider=provider,
+                name=f"Default - {communication_event} - {channel}",
+            ).first()
+            if template is not None and template.status != CommunicationTemplate.Status.ACTIVE:
+                not_configured_reason = (
+                    f"Not configured: the {communication_event} {channel} template is not active."
+                )
+        if not_configured_reason:
+            # Nothing can be delivered, so record the job as not configured instead of
+            # queueing a message that is guaranteed to fail.
+            notification_job.status = NotificationJob.Status.CANCELLED
+            notification_job.failure_reason = not_configured_reason
+            notification_job.save(update_fields=["status", "failure_reason", "updated_at"])
+            return
+
         service_account = invoice.service_account
         policy = get_or_create_suspension_policy(organization)
         suspension_date = invoice.due_date + timedelta(
@@ -249,6 +283,7 @@ def _deliver_invoice_notification(
             customer=service_account.customer,
             event_type=communication_event,
             preferred_channel=notification_job.channel,
+            notification_job_id=str(notification_job.id),
             context={
                 "invoice_number": invoice.invoice_number,
                 "billing_month": invoice.billing_period_start.strftime("%B %Y"),
