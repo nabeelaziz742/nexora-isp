@@ -312,15 +312,22 @@ class JournalEntry(TenantScopedModel):
             ),
         ]
 
-    @property
-    def total_debit(self) -> Decimal:
-        val = self.lines.aggregate(total=models.Sum("debit"))["total"]
+    def _sum_lines(self, field: str) -> Decimal:
+        # Use prefetched lines when available so list endpoints do not run
+        # one aggregate query per journal entry.
+        prefetched = getattr(self, "_prefetched_objects_cache", {}).get("lines")
+        if prefetched is not None:
+            return sum((getattr(line, field) for line in prefetched), Decimal("0.00"))
+        val = self.lines.aggregate(total=models.Sum(field))["total"]
         return val or Decimal("0.00")
 
     @property
+    def total_debit(self) -> Decimal:
+        return self._sum_lines("debit")
+
+    @property
     def total_credit(self) -> Decimal:
-        val = self.lines.aggregate(total=models.Sum("credit"))["total"]
-        return val or Decimal("0.00")
+        return self._sum_lines("credit")
 
     @property
     def is_balanced(self) -> bool:
