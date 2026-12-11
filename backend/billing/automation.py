@@ -238,6 +238,25 @@ def _deliver_invoice_notification(
             notification_job.save(update_fields=["status", "failure_reason", "updated_at"])
             return
 
+        from communications.models import CommunicationProvider
+
+        channel = (notification_job.channel or "").upper()
+        if not CommunicationProvider.objects.filter(
+            organization=organization,
+            provider_type=channel,
+            status=CommunicationProvider.Status.ACTIVE,
+            is_connected=True,
+        ).exists():
+            # No connected provider for this channel: nothing can be delivered, so
+            # record the job as not configured instead of queueing a message that
+            # is guaranteed to fail.
+            notification_job.status = NotificationJob.Status.CANCELLED
+            notification_job.failure_reason = (
+                f"Not configured: no connected {channel} provider."
+            )
+            notification_job.save(update_fields=["status", "failure_reason", "updated_at"])
+            return
+
         service_account = invoice.service_account
         policy = get_or_create_suspension_policy(organization)
         suspension_date = invoice.due_date + timedelta(
