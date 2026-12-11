@@ -266,7 +266,7 @@ export default function Dealer360Page() {
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-slate-800 text-sm font-medium">
+      <div className="flex flex-wrap border-b border-slate-800 text-sm font-medium">
         <button
           onClick={() => setActiveTab("overview")}
           className={`pb-3 px-4 border-b-2 transition ${

@@ -370,7 +370,7 @@ export default function InventoryPage() {
       )}
 
       {/* Tab Navigation */}
-      <div className="flex border-b border-slate-800">
+      <div className="flex flex-wrap border-b border-slate-800">
         <button
           onClick={() => setActiveTab("items")}
           className={`flex items-center gap-2 border-b-2 px-5 py-3 text-xs font-semibold transition ${
