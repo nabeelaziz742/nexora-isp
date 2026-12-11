@@ -675,12 +675,26 @@ export const dealerPortalService = {
     return apiRequest<DealerSummary>("/dealer-portal/summary/");
   },
 
-  getCustomers(params: { search?: string; show?: "" | "due" | "expiring" } = {}) {
+  getCustomers(
+    params: {
+      search?: string;
+      show?: "" | "due" | "expiring";
+      page?: number;
+      page_size?: number;
+    } = {},
+  ) {
     const query = new URLSearchParams();
     if (params.search) query.set("search", params.search);
     if (params.show) query.set("show", params.show);
+    if (params.page) query.set("page", String(params.page));
+    if (params.page_size) query.set("page_size", String(params.page_size));
     const suffix = query.toString() ? `?${query.toString()}` : "";
-    return apiRequest<{ count: number; results: DealerCustomerRow[] }>(`/dealer-portal/customers/${suffix}`);
+    return apiRequest<{
+      count: number;
+      page?: number;
+      page_size?: number;
+      results: DealerCustomerRow[];
+    }>(`/dealer-portal/customers/${suffix}`);
   },
 
   getAssignOptions() {

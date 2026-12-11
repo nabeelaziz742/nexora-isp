@@ -19,12 +19,12 @@ import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import CustomerCombobox from "@/components/customers/CustomerCombobox";
 import Pagination from "@/components/ui/Pagination";
 import { billingService } from "@/services/billing.service";
 import {
   customersService,
   type CustomerDetail,
-  type CustomerListItem,
 } from "@/services/customers.service";
 
 import type {
@@ -146,7 +146,6 @@ export default function InvoicesPage() {
 
   // Custom Invoice Modal
   const [isCustomInvoiceOpen, setIsCustomInvoiceOpen] = useState(false);
-  const [customersList, setCustomersList] = useState<CustomerListItem[]>([]);
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
   const [selectedCustomerDetail, setSelectedCustomerDetail] = useState<CustomerDetail | null>(null);
   const [selectedServiceId, setSelectedServiceId] = useState("");
@@ -203,17 +202,8 @@ export default function InvoicesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter, dueStateFilter, search, billingPeriod]);
 
-  // Load Customers for Custom Invoice
-  const handleOpenCustomInvoiceModal = async () => {
+  const handleOpenCustomInvoiceModal = () => {
     setIsCustomInvoiceOpen(true);
-    if (customersList.length === 0) {
-      try {
-        const res = await customersService.getCustomers({ page_size: 100 });
-        setCustomersList(res);
-      } catch {
-        toast.error("Failed to load customer list.");
-      }
-    }
   };
 
   const handleOpenDetail = async (invoiceId: string) => {
@@ -1356,12 +1346,11 @@ export default function InvoicesPage() {
             <form onSubmit={handleCreateCustomInvoice} className="mt-4 space-y-4">
               {/* Select Customer */}
               <div>
-                <label className="block text-xs font-semibold text-white">Select Subscriber *</label>
-                <select
+                <label className="mb-1 block text-xs font-semibold text-white">Select Subscriber *</label>
+                <CustomerCombobox
                   required
                   value={selectedCustomerId}
-                  onChange={async (e) => {
-                    const cId = e.target.value;
+                  onChange={async (cId) => {
                     setSelectedCustomerId(cId);
                     if (!cId) {
                       setSelectedCustomerDetail(null);
@@ -1381,15 +1370,7 @@ export default function InvoicesPage() {
                       setSelectedServiceId("");
                     }
                   }}
-                  className="mt-1 h-9 w-full border border-[var(--border)] bg-[var(--background)] px-3 text-xs text-white focus:border-blue-500 focus:outline-none"
-                >
-                  <option value="">Select customer...</option>
-                  {customersList.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.full_name} ({c.customer_number}) - {c.phone}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
 
               {/* Select Service Account */}
@@ -1473,14 +1454,17 @@ export default function InvoicesPage() {
 
                 <div className="mt-3 space-y-2">
                   {customLineItems.map((item, idx) => (
-                    <div key={idx} className="flex items-center gap-2">
+                    <div
+                      key={idx}
+                      className="grid grid-cols-[minmax(0,1fr)_4rem_6.5rem_auto] items-center gap-2"
+                    >
                       <input
                         type="text"
                         required
                         placeholder="Item description (e.g. ONT Router Fee, Installation Service)..."
                         value={item.description}
                         onChange={(e) => updateLineItem(idx, "description", e.target.value)}
-                        className="h-8 flex-1 border border-[var(--border)] bg-[var(--background)] px-2.5 text-xs text-white focus:border-blue-500 focus:outline-none"
+                        className="h-8 min-w-0 w-full border border-[var(--border)] bg-[var(--background)] px-2.5 text-xs text-white focus:border-blue-500 focus:outline-none"
                       />
                       <input
                         type="number"
@@ -1488,7 +1472,7 @@ export default function InvoicesPage() {
                         placeholder="Qty"
                         value={item.quantity || 1}
                         onChange={(e) => updateLineItem(idx, "quantity", Number(e.target.value))}
-                        className="h-8 w-16 border border-[var(--border)] bg-[var(--background)] px-2 text-center text-xs text-white focus:border-blue-500 focus:outline-none"
+                        className="h-8 w-full border border-[var(--border)] bg-[var(--background)] px-2 text-center text-xs text-white focus:border-blue-500 focus:outline-none"
                       />
                       <input
                         type="number"
@@ -1497,9 +1481,9 @@ export default function InvoicesPage() {
                         placeholder="Amount"
                         value={item.amount}
                         onChange={(e) => updateLineItem(idx, "amount", e.target.value)}
-                        className="h-8 w-28 border border-[var(--border)] bg-[var(--background)] px-2 text-right font-mono text-xs text-white focus:border-blue-500 focus:outline-none"
+                        className="h-8 w-full border border-[var(--border)] bg-[var(--background)] px-2 text-right font-mono text-xs text-white focus:border-blue-500 focus:outline-none"
                       />
-                      {customLineItems.length > 1 && (
+                      {customLineItems.length > 1 ? (
                         <button
                           type="button"
                           onClick={() => removeLineItem(idx)}
@@ -1507,6 +1491,8 @@ export default function InvoicesPage() {
                         >
                           <Trash2 className="size-3.5" />
                         </button>
+                      ) : (
+                        <span className="w-0" />
                       )}
                     </div>
                   ))}

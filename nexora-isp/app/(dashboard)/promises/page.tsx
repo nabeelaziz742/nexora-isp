@@ -14,6 +14,7 @@ import {
   XCircle,
 } from "lucide-react";
 
+import CustomerCombobox from "@/components/customers/CustomerCombobox";
 import EmptyState from "@/components/ui/EmptyState";
 import ErrorState from "@/components/ui/ErrorState";
 import Pagination from "@/components/ui/Pagination";
@@ -27,7 +28,6 @@ import {
 } from "@/services/promises.service";
 import {
   customersService,
-  type CustomerListItem,
   type CustomerServiceAccount,
 } from "@/services/customers.service";
 
@@ -96,7 +96,6 @@ const STATUS_CONFIG: Record<
 
 export default function PromisesPage() {
   const [promises, setPromises] = useState<PromiseToPayItem[]>([]);
-  const [customers, setCustomers] = useState<CustomerListItem[]>([]);
 
   // Filters
   const [search, setSearch] = useState("");
@@ -150,19 +149,6 @@ export default function PromisesPage() {
     failure_reason: "",
     notes: "",
   });
-
-  // Load customer list for dropdown
-  useEffect(() => {
-    async function loadCustomers() {
-      try {
-        const custList = await customersService.getCustomers({ page_size: 100 });
-        setCustomers(custList);
-      } catch {
-        // Silently handle
-      }
-    }
-    loadCustomers();
-  }, []);
 
   // Fetch Promises
   const fetchPromises = async (page = currentPage) => {
@@ -567,21 +553,13 @@ export default function PromisesPage() {
                 <label className="block text-xs font-medium text-slate-300 mb-1">
                   Select Subscriber <span className="text-rose-400">*</span>
                 </label>
-                <select
+                <CustomerCombobox
                   required
                   value={newPromise.customer_id}
-                  onChange={(e) => {
-                    void handleCustomerSelect(e.target.value);
+                  onChange={(custId) => {
+                    void handleCustomerSelect(custId);
                   }}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
-                >
-                  <option value="">Select customer account</option>
-                  {customers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.customer_number} — {c.full_name} ({c.phone})
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
 
               {newPromise.customer_id && (

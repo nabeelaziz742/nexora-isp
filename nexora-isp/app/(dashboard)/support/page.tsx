@@ -32,7 +32,7 @@ import React, {
   useState,
 } from "react";
 
-import { customersService } from "@/services/customers.service";
+import CustomerCombobox from "@/components/customers/CustomerCombobox";
 import { staffService, OrganizationStaff } from "@/services/staff-service";
 import {
   Complaint,
@@ -308,7 +308,6 @@ export default function SupportPage() {
   const [feedbackNotes, setFeedbackNotes] = useState("");
 
   // New Complaint Registration
-  const [customers, setCustomers] = useState<any[]>([]);
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
   const [newCategory, setNewCategory] = useState<ComplaintCategory>("CONNECTIVITY");
   const [newPriority, setNewPriority] = useState<ComplaintPriority>("MEDIUM");
@@ -346,13 +345,6 @@ export default function SupportPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
-
-  // Load customer list when opening new ticket modal
-  useEffect(() => {
-    if (isNewTicketOpen) {
-      customersService.getCustomers({ limit: 100 } as any).then(setCustomers).catch(console.error);
-    }
-  }, [isNewTicketOpen]);
 
   // Refresh single complaint for Drawer
   const refreshSelectedComplaint = async (complaintId: string) => {
@@ -1218,22 +1210,14 @@ export default function SupportPage() {
 
             <form onSubmit={handleCreateComplaint} className="mt-4 space-y-4 text-xs">
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
                   Select Customer *
                 </label>
-                <select
-                  value={selectedCustomerId}
-                  onChange={(e) => setSelectedCustomerId(e.target.value)}
-                  className="mt-1 w-full border border-[#202938] bg-[#121821] p-2 text-xs text-[#F8FAFC] focus:border-blue-500 focus:outline-none"
+                <CustomerCombobox
                   required
-                >
-                  <option value="">— Select Customer —</option>
-                  {customers.map((cust: any) => (
-                    <option key={cust.id} value={cust.id}>
-                      {cust.customer_number} — {cust.full_name} ({cust.phone})
-                    </option>
-                  ))}
-                </select>
+                  value={selectedCustomerId}
+                  onChange={(custId) => setSelectedCustomerId(custId)}
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
