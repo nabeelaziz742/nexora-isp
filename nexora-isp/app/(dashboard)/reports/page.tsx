@@ -52,6 +52,7 @@ type DomainTab =
 export default function ReportingCenterPage() {
   const [activeTab, setActiveTab] = useState<DomainTab>("customers");
   const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Global filters
@@ -263,27 +264,86 @@ export default function ReportingCenterPage() {
     window.print();
   };
 
-  // Exports every table currently shown in the active report tab as CSV
-  // (UTF-8 with BOM so Excel opens it correctly).
-  const handleExportCsv = () => {
-    const tables = Array.from(document.querySelectorAll("main table"));
-    const csvEscape = (value: string) => `"${value.replace(/\s+/g, " ").trim().replace(/"/g, '""')}"`;
-    const blocks: string[] = [];
-    for (const table of tables) {
-      const rows = Array.from(table.querySelectorAll("tr"))
-        .map((tr) =>
-          Array.from(tr.querySelectorAll("th, td"))
-            .map((cell) => csvEscape((cell as HTMLElement).innerText ?? ""))
-            .join(","),
-        )
-        .filter((line) => line.replace(/[",]/g, "").length > 0);
-      if (rows.length > 0) blocks.push(rows.join("\n"));
+  // Paginated report tabs are exported in full (not just the visible page).
+  const FULL_EXPORT_SIZE = 5000;
+
+  const fetchFullExportData = async (): Promise<unknown | null> => {
+    if (activeTab === "customers" && customerSubTab === "master") {
+      return reportingEngineService.getCustomerMaster({
+        status: statusFilter,
+        search: searchQuery,
+        page: 1,
+        page_size: FULL_EXPORT_SIZE,
+      });
     }
-    if (blocks.length === 0) {
-      setError("There is no table data to export in this report.");
-      return;
+    if (activeTab === "collections" && collectionSubTab === "register") {
+      return reportingEngineService.getCollectionsRegister({
+        start_date: startDate,
+        end_date: endDate,
+        payment_method: paymentMethodFilter,
+        search: searchQuery,
+        page: 1,
+        page_size: FULL_EXPORT_SIZE,
+      });
     }
-    const blob = new Blob(["\uFEFF" + blocks.join("\n\n")], {
+    if (activeTab === "defaulters") {
+      return reportingEngineService.getDefaultersAging({
+        aging_bucket: agingBucketFilter,
+        as_of_date: endDate,
+        page: 1,
+        page_size: FULL_EXPORT_SIZE,
+      });
+    }
+    if (activeTab === "billing") {
+      return reportingEngineService.getInvoiceRegister({
+        status: statusFilter,
+        start_date: startDate,
+        end_date: endDate,
+        search: searchQuery,
+        page: 1,
+        page_size: FULL_EXPORT_SIZE,
+      });
+    }
+    if (activeTab === "recovery" && recoverySubTab === "ptp") {
+      return reportingEngineService.getPromiseToPayReport({
+        start_date: startDate,
+        end_date: endDate,
+        status: statusFilter,
+        page: 1,
+        page_size: FULL_EXPORT_SIZE,
+      });
+    }
+    if (activeTab === "sales_inventory" && salesInvSubTab === "devices") {
+      return reportingEngineService.getDeviceCustody({
+        page: 1,
+        page_size: FULL_EXPORT_SIZE,
+      });
+    }
+    return null;
+  };
+
+  // The main row list of a report response is its longest array of objects.
+  const rowsFromResponse = (data: unknown): Record<string, unknown>[] => {
+    if (!data || typeof data !== "object") return [];
+    let best: Record<string, unknown>[] = [];
+    for (const value of Object.values(data as Record<string, unknown>)) {
+      if (
+        Array.isArray(value) &&
+        value.length > best.length &&
+        typeof value[0] === "object" &&
+        value[0] !== null
+      ) {
+        best = value as Record<string, unknown>[];
+      }
+    }
+    return best;
+  };
+
+  const csvEscape = (value: string) =>
+    `"${value.replace(/\s+/g, " ").trim().replace(/"/g, '""')}"`;
+
+  const downloadCsv = (content: string) => {
+    const blob = new Blob(["\uFEFF" + content], {
       type: "text/csv;charset=utf-8;",
     });
     const url = URL.createObjectURL(blob);
@@ -292,6 +352,58 @@ export default function ReportingCenterPage() {
     link.download = `report-${activeTab}-${new Date().toISOString().split("T")[0]}.csv`;
     link.click();
     URL.revokeObjectURL(url);
+  };
+
+  // Exports the active report as CSV (UTF-8 with BOM so Excel opens it correctly).
+  const handleExportCsv = async () => {
+    setError(null);
+    try {
+      setExporting(true);
+      const full = await fetchFullExportData();
+      const rows = rowsFromResponse(full);
+      if (rows.length > 0) {
+        const headers = Array.from(
+          rows.reduce((set, row) => {
+            Object.keys(row).forEach((key) => set.add(key));
+            return set;
+          }, new Set<string>()),
+        );
+        const toCell = (value: unknown) => {
+          if (value === null || value === undefined) return "";
+          if (typeof value === "object") return JSON.stringify(value);
+          return String(value);
+        };
+        const lines = [
+          headers.map(csvEscape).join(","),
+          ...rows.map((row) => headers.map((h) => csvEscape(toCell(row[h]))).join(",")),
+        ];
+        downloadCsv(lines.join("\n"));
+        return;
+      }
+
+      // Non-paginated tabs: export the tables currently shown.
+      const tables = Array.from(document.querySelectorAll("main table"));
+      const blocks: string[] = [];
+      for (const table of tables) {
+        const tableRows = Array.from(table.querySelectorAll("tr"))
+          .map((tr) =>
+            Array.from(tr.querySelectorAll("th, td"))
+              .map((cell) => csvEscape((cell as HTMLElement).innerText ?? ""))
+              .join(","),
+          )
+          .filter((line) => line.replace(/[",]/g, "").length > 0);
+        if (tableRows.length > 0) blocks.push(tableRows.join("\n"));
+      }
+      if (blocks.length === 0) {
+        setError("There is no table data to export in this report.");
+        return;
+      }
+      downloadCsv(blocks.join("\n\n"));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to export report.");
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
@@ -350,11 +462,12 @@ export default function ReportingCenterPage() {
           </button>
 
           <button
-            onClick={handleExportCsv}
+            onClick={() => void handleExportCsv()}
+            disabled={exporting}
             className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/90 px-3 text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition"
           >
             <FileSpreadsheet className="h-3.5 w-3.5 text-slate-400" />
-            Export CSV
+            {exporting ? "Exporting..." : "Export CSV"}
           </button>
 
           <button
