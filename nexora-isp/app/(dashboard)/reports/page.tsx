@@ -263,6 +263,37 @@ export default function ReportingCenterPage() {
     window.print();
   };
 
+  // Exports every table currently shown in the active report tab as CSV
+  // (UTF-8 with BOM so Excel opens it correctly).
+  const handleExportCsv = () => {
+    const tables = Array.from(document.querySelectorAll("main table"));
+    const csvEscape = (value: string) => `"${value.replace(/\s+/g, " ").trim().replace(/"/g, '""')}"`;
+    const blocks: string[] = [];
+    for (const table of tables) {
+      const rows = Array.from(table.querySelectorAll("tr"))
+        .map((tr) =>
+          Array.from(tr.querySelectorAll("th, td"))
+            .map((cell) => csvEscape((cell as HTMLElement).innerText ?? ""))
+            .join(","),
+        )
+        .filter((line) => line.replace(/[",]/g, "").length > 0);
+      if (rows.length > 0) blocks.push(rows.join("\n"));
+    }
+    if (blocks.length === 0) {
+      setError("There is no table data to export in this report.");
+      return;
+    }
+    const blob = new Blob(["\uFEFF" + blocks.join("\n\n")], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `report-${activeTab}-${new Date().toISOString().split("T")[0]}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-6 pb-20">
       {/* Top Header */}
@@ -316,6 +347,14 @@ export default function ReportingCenterPage() {
           >
             <Printer className="h-3.5 w-3.5 text-slate-400" />
             Print
+          </button>
+
+          <button
+            onClick={handleExportCsv}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/90 px-3 text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5 text-slate-400" />
+            Export CSV
           </button>
 
           <button
