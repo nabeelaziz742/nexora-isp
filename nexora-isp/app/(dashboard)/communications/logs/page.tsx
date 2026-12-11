@@ -14,6 +14,7 @@ import {
   Download,
 } from "lucide-react";
 
+import { formatEnumLabel } from "@/lib/format-label";
 import { communicationsService } from "@/services/communications.service";
 
 type CommunicationStatus =
@@ -563,10 +564,7 @@ export default function CommunicationLogsPage() {
                         >
                           <Icon className="h-3.5 w-3.5" />
 
-                          {log.status.replaceAll(
-                            "_",
-                            " "
-                          )}
+                          {formatEnumLabel(log.status)}
                         </span>
                       </td>
 
@@ -734,7 +732,7 @@ export default function CommunicationLogsPage() {
                   </p>
 
                   <p className="mt-2 text-white">
-                    {selectedLog.status}
+                    {formatEnumLabel(selectedLog.status)}
                   </p>
                 </div>
 
@@ -789,7 +787,7 @@ export default function CommunicationLogsPage() {
                 </p>
 
                 <div className="mt-2 rounded-md border border-[#202938] bg-[#080B10] p-4 text-[#CBD5E1]">
-                  {selectedLog.status}
+                  {formatEnumLabel(selectedLog.status)}
                 </div>
               </div>
             </div>

@@ -42,6 +42,7 @@ import {
 import { dealersService, type DealerItem } from "@/services/dealers.service";
 import Skeleton from "@/components/ui/Skeleton";
 import ErrorState from "@/components/ui/ErrorState";
+import { formatEnumLabel } from "@/lib/format-label";
 
 type TabKey =
   | "overview"
@@ -533,7 +534,7 @@ export default function AccountingWorkspacePage() {
                           </td>
                           <td className="py-3 px-4">
                             <span className="rounded-full bg-slate-800 border border-slate-700 px-2 py-0.5 text-[10px] font-medium text-slate-300">
-                              {entry.reference_type}
+                              {formatEnumLabel(entry.reference_type)}
                             </span>
                           </td>
                           <td className="py-3 px-4 text-right font-mono font-semibold text-white">
@@ -549,7 +550,7 @@ export default function AccountingWorkspacePage() {
                                   : "bg-amber-500/10 text-amber-400 border-amber-500/20"
                               }`}
                             >
-                              {entry.status}
+                              {formatEnumLabel(entry.status)}
                             </span>
                           </td>
                           <td className="py-3 px-4 text-center">
@@ -646,10 +647,10 @@ export default function AccountingWorkspacePage() {
                               : "bg-rose-500/10 text-rose-400 border-rose-500/20"
                           }`}
                         >
-                          {acc.category}
+                          {formatEnumLabel(acc.category)}
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-slate-400">{acc.account_type.replace(/_/g, " ")}</td>
+                      <td className="py-3 px-4 text-slate-400">{formatEnumLabel(acc.account_type)}</td>
                       <td className="py-3 px-4 text-slate-400 max-w-xs truncate">{acc.description || "-"}</td>
                       <td className="py-3 px-4 text-center">
                         {acc.is_system ? (
@@ -757,7 +758,7 @@ export default function AccountingWorkspacePage() {
                       <td className="py-3 px-4 text-slate-200 max-w-sm truncate" title={entry.narration}>
                         {entry.narration}
                       </td>
-                      <td className="py-3 px-4 text-slate-300">{entry.reference_type}</td>
+                      <td className="py-3 px-4 text-slate-300">{formatEnumLabel(entry.reference_type)}</td>
                       <td className="py-3 px-4 font-mono text-[11px] text-slate-400 max-w-[120px] truncate">
                         {entry.reference_id || "-"}
                       </td>
@@ -774,7 +775,7 @@ export default function AccountingWorkspacePage() {
                               : "bg-amber-500/10 text-amber-400 border-amber-500/20"
                           }`}
                         >
-                          {entry.status}
+                          {formatEnumLabel(entry.status)}
                         </span>
                       </td>
                       <td className="py-3 px-4 text-center">
@@ -847,7 +848,7 @@ export default function AccountingWorkspacePage() {
                     {ledgerStatement.account.code} — {ledgerStatement.account.name}
                   </h3>
                   <p className="text-[11px] text-slate-400">
-                    Category: {ledgerStatement.account.category} • Normal Side: {ledgerStatement.account.normal_side}
+                    Category: {formatEnumLabel(ledgerStatement.account.category)} • Normal Side: {formatEnumLabel(ledgerStatement.account.normal_side)}
                   </p>
                 </div>
                 <div className="text-right">

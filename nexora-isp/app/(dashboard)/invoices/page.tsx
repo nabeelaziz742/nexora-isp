@@ -36,6 +36,7 @@ import type {
   InvoiceStatus,
   PaymentMethod,
 } from "@/types/billing";
+import { formatEnumLabel } from "@/lib/format-label";
 
 const statusConfig: Record<
   InvoiceStatus,
@@ -812,7 +813,7 @@ export default function InvoicesPage() {
                       {selectedInvoice.invoice_number}
                     </span>
                     <span className={`border px-2 py-0.5 text-[9px] font-bold uppercase ${statusConfig[selectedInvoice.status].badge}`}>
-                      {selectedInvoice.status}
+                      {formatEnumLabel(selectedInvoice.status)}
                     </span>
                   </div>
                   <h2 className="mt-1 text-lg font-bold text-white">
@@ -900,7 +901,7 @@ export default function InvoicesPage() {
                           {selectedInvoice.allocations.map((alloc) => (
                             <tr key={alloc.id}>
                               <td className="p-3 font-mono font-semibold text-blue-400">{alloc.payment_number}</td>
-                              <td className="p-3 text-zinc-300">{alloc.payment_method}</td>
+                              <td className="p-3 text-zinc-300">{formatEnumLabel(alloc.payment_method)}</td>
                               <td className="p-3 text-[var(--text-muted)]">{formatDate(alloc.paid_at)}</td>
                               <td className="p-3 text-right font-mono font-bold text-emerald-400">{formatMoney(alloc.amount)}</td>
                             </tr>

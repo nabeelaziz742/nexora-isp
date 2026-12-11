@@ -220,6 +220,7 @@ def request_service_suspension(
     organization: Organization,
     service_account_id,
     requested_by=None,
+    reason: str = "",
 ) -> ServiceLifecycleResult:
     if not organization.is_active:
         raise ServiceLifecycleError(
@@ -250,6 +251,8 @@ def request_service_suspension(
         service_account=service_account,
     )
 
+    clean_reason = (reason or "").strip() or "NON_PAYMENT"
+
     provisioning_request = ProvisioningRequest.objects.create(
         organization=organization,
         service_account=service_account,
@@ -257,7 +260,7 @@ def request_service_suspension(
         action=ProvisioningRequest.Action.SUSPEND,
         status=ProvisioningRequest.Status.PENDING,
         requested_payload={
-            "reason": "NON_PAYMENT",
+            "reason": clean_reason,
         },
     )
 
@@ -281,6 +284,7 @@ def request_service_suspension(
         resource_id=service_account.id,
         metadata={
             "service_number": service_account.service_number,
+            "reason": clean_reason,
             "provisioning_request_id": str(
                 provisioning_request.id
             ),

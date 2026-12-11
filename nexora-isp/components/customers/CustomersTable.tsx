@@ -29,7 +29,7 @@ const statusStyles: Record<CustomerServiceStatus, { badge: string; dot: string; 
   SUSPENDED_NON_PAYMENT: {
     badge: "border-red-500/20 bg-red-500/10 text-red-400",
     dot: "bg-red-400",
-    label: "Suspended (Non-Payment)",
+    label: "Suspended",
   },
   RESTORE_PENDING: {
     badge: "border-blue-500/20 bg-blue-500/10 text-blue-400",

@@ -26,6 +26,7 @@ import {
 
 import CustomerCombobox from "@/components/customers/CustomerCombobox";
 import Pagination from "@/components/ui/Pagination";
+import { formatEnumLabel } from "@/lib/format-label";
 import { billingService } from "@/services/billing.service";
 import {
   customersService,
@@ -1193,7 +1194,7 @@ export default function BillingPage() {
 
                       {" • "}
 
-                      {service.status}
+                      {formatEnumLabel(service.status)}
 
                     </option>
 

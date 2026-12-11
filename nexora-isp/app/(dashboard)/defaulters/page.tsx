@@ -23,6 +23,7 @@ import {
 import EmptyState from "@/components/ui/EmptyState";
 import ErrorState from "@/components/ui/ErrorState";
 import Skeleton from "@/components/ui/Skeleton";
+import { formatEnumLabel } from "@/lib/format-label";
 import { ApiError } from "@/services/api-error";
 import { Area, geoService } from "@/services/geo.service";
 import {
@@ -394,7 +395,7 @@ export default function DefaultersManagementPage() {
                             Assigned: {item.active_allocation.assigned_staff_name}
                           </span>
                           <p className="text-[11px] text-slate-500">
-                            Status: {item.active_allocation.status}
+                            Status: {formatEnumLabel(item.active_allocation.status)}
                           </p>
                         </div>
                       ) : item.active_promise ? (

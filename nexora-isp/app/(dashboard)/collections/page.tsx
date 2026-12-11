@@ -18,6 +18,7 @@ import { toast } from "sonner";
 
 import CustomerCombobox from "@/components/customers/CustomerCombobox";
 import Pagination from "@/components/ui/Pagination";
+import { formatEnumLabel } from "@/lib/format-label";
 import { billingService } from "@/services/billing.service";
 import {
   customersService,
@@ -480,7 +481,7 @@ export default function CollectionsPage() {
                       </td>
                       <td className="px-4 py-3">
                         <span className="border border-[var(--border)] bg-[var(--background)] px-2 py-0.5 text-[10px] font-semibold text-zinc-300">
-                          {pay.payment_method}
+                          {formatEnumLabel(pay.payment_method)}
                         </span>
                       </td>
                       <td className="px-4 py-3 font-mono text-[11px] text-[var(--text-muted)]">
@@ -614,7 +615,7 @@ export default function CollectionsPage() {
                   <div>
                     <span className="text-[10px] font-bold uppercase text-emerald-300">Amount Received</span>
                     <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                      Method: {selectedReceipt.payment_method} {selectedReceipt.reference ? `(Ref: ${selectedReceipt.reference})` : ""}
+                      Method: {formatEnumLabel(selectedReceipt.payment_method)} {selectedReceipt.reference ? `(Ref: ${selectedReceipt.reference})` : ""}
                     </p>
                   </div>
                   <p className="font-mono text-2xl font-bold text-emerald-400">

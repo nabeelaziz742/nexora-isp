@@ -46,6 +46,7 @@ import {
   SupportDashboardMetrics,
   supportService,
 } from "@/services/support.service";
+import { formatEnumLabel } from "@/lib/format-label";
 
 function formatDate(value: string | null) {
   if (!value) return "—";
@@ -138,7 +139,7 @@ function getStatusBadge(status: ComplaintStatus) {
     case "OPEN":
       return (
         <span className="inline-flex items-center gap-1 border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 text-[10px] font-medium text-blue-400">
-          <Clock className="h-3 w-3" /> {status}
+          <Clock className="h-3 w-3" /> {formatEnumLabel(status)}
         </span>
       );
     case "ASSIGNED":
@@ -181,7 +182,7 @@ function getStatusBadge(status: ComplaintStatus) {
     case "CLOSED":
       return (
         <span className="inline-flex items-center gap-1 border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-[10px] font-medium text-slate-400">
-          <Lock className="h-3 w-3" /> {status}
+          <Lock className="h-3 w-3" /> {formatEnumLabel(status)}
         </span>
       );
     case "CANCELLED":
@@ -946,7 +947,7 @@ export default function SupportPage() {
                       </td>
                       <td className="px-4 py-3">
                         <span className="border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 text-[10px] text-blue-300">
-                          {inc.status}
+                          {formatEnumLabel(inc.status)}
                         </span>
                       </td>
                       <td className="px-4 py-3 font-semibold text-blue-400">
@@ -1116,7 +1117,7 @@ export default function SupportPage() {
                   <div className="border-t border-[#202938] pt-3">
                     <span className="text-[10px] uppercase font-semibold text-emerald-400">Technical Resolution</span>
                     <p className="mt-1 text-xs text-emerald-300 font-medium">
-                      Diagnosis: {selectedComplaint.diagnosis_category}
+                      Diagnosis: {formatEnumLabel(selectedComplaint.diagnosis_category)}
                     </p>
                     <p className="mt-0.5 text-xs text-slate-300">
                       {selectedComplaint.resolution_summary}

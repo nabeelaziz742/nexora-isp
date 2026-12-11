@@ -38,7 +38,9 @@ import EmptyState from "@/components/ui/EmptyState";
 import ErrorState from "@/components/ui/ErrorState";
 import Skeleton from "@/components/ui/Skeleton";
 import { useToast } from "@/hooks/useToast";
+import { formatEnumLabel } from "@/lib/format-label";
 import { billingService } from "@/services/billing.service";
+import { suspensionService } from "@/services/suspension.service";
 import {
   customersService,
   type CustomerDetail,
@@ -85,7 +87,7 @@ const serviceStatusStyles: Record<
   SUSPENDED_NON_PAYMENT: {
     badge: "border-red-500/20 bg-red-500/10 text-red-400",
     dot: "bg-red-400",
-    label: "Suspended (Non-Payment)",
+    label: "Suspended",
   },
   RESTORE_PENDING: {
     badge: "border-blue-500/20 bg-blue-500/10 text-blue-400",
@@ -166,7 +168,10 @@ export default function CustomerDetailPage() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isChangePackageModalOpen, setIsChangePackageModalOpen] = useState(false);
   const [isSuspendModalOpen, setIsSuspendModalOpen] = useState(false);
+  const [suspendReason, setSuspendReason] = useState("");
+  const [suspendReasonError, setSuspendReasonError] = useState("");
   const [isRestoreModalOpen, setIsRestoreModalOpen] = useState(false);
+  const [restoreReason, setRestoreReason] = useState("");
   const [isAssignDeviceModalOpen, setIsAssignDeviceModalOpen] = useState(false);
   const [isReturnDeviceModalOpen, setIsReturnDeviceModalOpen] = useState<string | null>(null);
 
@@ -306,11 +311,21 @@ export default function CustomerDetailPage() {
   // Suspend Service
   const handleSuspendService = async () => {
     if (!selectedServiceId) return;
+    const trimmedReason = suspendReason.trim();
+    if (!trimmedReason) {
+      setSuspendReasonError("A suspension reason is required.");
+      return;
+    }
     try {
       setActionLoading(true);
-      await networkService.requestSuspension(selectedServiceId);
+      setSuspendReasonError("");
+      await suspensionService.suspendService(selectedServiceId, {
+        reason: trimmedReason,
+        trigger_type: "MANUAL_STAFF",
+      });
       setIsSuspendModalOpen(false);
-      toast.success("Service suspension requested. Provisioning state is pending.");
+      setSuspendReason("");
+      toast.success("Service suspended and reason recorded.");
       await loadCustomerData(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Suspension request failed");
@@ -324,9 +339,13 @@ export default function CustomerDetailPage() {
     if (!selectedServiceId) return;
     try {
       setActionLoading(true);
-      await networkService.requestRestore(selectedServiceId);
+      await suspensionService.restoreService(selectedServiceId, {
+        reason: restoreReason.trim() || "Manual staff restoration",
+        trigger_type: "MANUAL_STAFF",
+      });
       setIsRestoreModalOpen(false);
-      toast.success("Service restoration requested. Provisioning state is pending.");
+      setRestoreReason("");
+      toast.success("Service restoration initiated.");
       await loadCustomerData(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Restore request failed");
@@ -734,6 +753,8 @@ export default function CustomerDetailPage() {
                           type="button"
                           onClick={() => {
                             setSelectedServiceId(service.id);
+                            setSuspendReason("");
+                            setSuspendReasonError("");
                             setIsSuspendModalOpen(true);
                           }}
                           className="flex h-8 items-center gap-1.5 border border-orange-500/30 bg-orange-500/10 px-3 text-xs font-semibold text-orange-400 hover:bg-orange-500/20"
@@ -748,6 +769,7 @@ export default function CustomerDetailPage() {
                           type="button"
                           onClick={() => {
                             setSelectedServiceId(service.id);
+                            setRestoreReason("");
                             setIsRestoreModalOpen(true);
                           }}
                           className="flex h-8 items-center gap-1.5 border border-green-500/30 bg-green-500/10 px-3 text-xs font-semibold text-green-400 hover:bg-green-500/20"
@@ -978,7 +1000,7 @@ export default function CustomerDetailPage() {
                     <div className="mt-3 space-y-1.5 text-xs">
                       <div className="flex justify-between text-slate-400">
                         <span>Status:</span>
-                        <span className="font-semibold text-white">{assignment.device_status}</span>
+                        <span className="font-semibold text-white">{formatEnumLabel(assignment.device_status)}</span>
                       </div>
                       <div className="flex justify-between text-slate-400">
                         <span>Assigned At:</span>
@@ -1095,7 +1117,7 @@ export default function CustomerDetailPage() {
               <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
                 <div className="border border-[var(--border)] bg-[var(--background)] p-3">
                   <span className="text-[10px] uppercase text-[var(--text-muted)]">Billing Cycle</span>
-                  <p className="mt-1 font-semibold text-white">{primaryService.billing_profile.billing_cycle}</p>
+                  <p className="mt-1 font-semibold text-white">{formatEnumLabel(primaryService.billing_profile.billing_cycle)}</p>
                 </div>
                 <div className="border border-[var(--border)] bg-[var(--background)] p-3">
                   <span className="text-[10px] uppercase text-[var(--text-muted)]">Invoice Generation Day</span>
@@ -1161,7 +1183,7 @@ export default function CustomerDetailPage() {
                           </td>
                           <td className="p-3 text-center">
                             <span className="border border-[var(--border)] bg-[var(--background)] px-2 py-0.5 text-[9px] font-bold uppercase text-[var(--text-muted)]">
-                              {entry.status}
+                              {formatEnumLabel(entry.status)}
                             </span>
                           </td>
                         </tr>
@@ -1223,7 +1245,7 @@ export default function CustomerDetailPage() {
                                 ? "border-violet-500/30 bg-violet-500/10 text-violet-400"
                                 : "border-rose-500/30 bg-rose-500/10 text-rose-400"
                             }`}>
-                              {inv.status}
+                              {formatEnumLabel(inv.status)}
                             </span>
                           </td>
                         </tr>
@@ -1280,7 +1302,7 @@ export default function CustomerDetailPage() {
                         <tr key={pay.id} className="hover:bg-white/[0.02]">
                           <td className="p-3 font-mono font-semibold text-emerald-400">{pay.payment_number}</td>
                           <td className="p-3 text-slate-300">{formatDate(pay.paid_at)}</td>
-                          <td className="p-3 text-white">{pay.payment_method}</td>
+                          <td className="p-3 text-white">{formatEnumLabel(pay.payment_method)}</td>
                           <td className="p-3 font-mono text-[11px] text-[var(--text-muted)]">{pay.reference || "—"}</td>
                           <td className="p-3 text-right font-mono font-bold text-white">{formatMoney(pay.amount)}</td>
                           <td className="p-3">
@@ -1392,7 +1414,7 @@ export default function CustomerDetailPage() {
                               ? "border-amber-500/30 bg-amber-500/10 text-amber-400"
                               : "border-blue-500/30 bg-blue-500/10 text-blue-400"
                           }`}>
-                            {comp.priority}
+                            {formatEnumLabel(comp.priority)}
                           </span>
                         </div>
                         <h4 className="mt-1 text-sm font-semibold text-white">{comp.subject}</h4>
@@ -1412,7 +1434,7 @@ export default function CustomerDetailPage() {
                             ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
                             : "border-slate-700 bg-slate-800 text-slate-400"
                         }`}>
-                          {comp.status}
+                          {formatEnumLabel(comp.status)}
                         </span>
                       </div>
                     </div>
@@ -1538,14 +1560,37 @@ export default function CustomerDetailPage() {
       {isSuspendModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
           <div className="w-full max-w-md border border-[var(--border)] bg-[var(--surface)] p-6">
-            <h3 className="text-base font-bold text-white">Confirm Service Suspension</h3>
+            <h3 className="text-base font-bold text-white">Suspend Service Connection</h3>
             <p className="mt-2 text-xs text-slate-300">
-              Are you sure you want to request suspension for service account{" "}
-              <strong className="text-orange-400">{primaryService?.service_number}</strong>?
+              Suspend service account{" "}
+              <strong className="text-orange-400">
+                {customer.service_accounts.find((svc) => svc.id === selectedServiceId)?.service_number ?? primaryService?.service_number}
+              </strong>
+              . Specify the mandatory suspension reason below.
             </p>
-            <p className="mt-2 text-[11px] text-[var(--text-muted)]">
-              This creates a backend provisioning request and marks the service status as Suspension Pending.
-            </p>
+
+            {suspendReasonError && (
+              <div className="mt-3 border border-red-500/30 bg-red-500/10 p-2.5 text-xs text-red-400">
+                {suspendReasonError}
+              </div>
+            )}
+
+            <div className="mt-4">
+              <label className="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                Suspension Reason *
+              </label>
+              <textarea
+                rows={3}
+                required
+                value={suspendReason}
+                onChange={(e) => {
+                  setSuspendReason(e.target.value);
+                  if (suspendReasonError) setSuspendReasonError("");
+                }}
+                placeholder="e.g. Overdue balance follow-up, customer temporary hold, policy violation..."
+                className="w-full border border-[var(--border)] bg-[var(--background)] p-2.5 text-xs text-white outline-none focus:border-orange-500"
+              />
+            </div>
 
             <div className="mt-6 flex flex-wrap justify-end gap-3">
               <button
@@ -1754,12 +1799,25 @@ export default function CustomerDetailPage() {
           <div className="w-full max-w-md border border-[var(--border)] bg-[var(--surface)] p-6">
             <h3 className="text-base font-bold text-white">Confirm Service Restoration</h3>
             <p className="mt-2 text-xs text-slate-300">
-              Request restoration of service connection{" "}
-              <strong className="text-green-400">{primaryService?.service_number}</strong>?
+              Restore service connection{" "}
+              <strong className="text-green-400">
+                {customer.service_accounts.find((svc) => svc.id === selectedServiceId)?.service_number ?? primaryService?.service_number}
+              </strong>
+              ?
             </p>
-            <p className="mt-2 text-[11px] text-[var(--text-muted)]">
-              This creates a backend restore provisioning request and marks the status as Restore Pending.
-            </p>
+
+            <div className="mt-4">
+              <label className="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                Restoration Note (Optional)
+              </label>
+              <input
+                type="text"
+                value={restoreReason}
+                onChange={(e) => setRestoreReason(e.target.value)}
+                placeholder="e.g. Verified payment / Customer hold lifted"
+                className="h-9 w-full border border-[var(--border)] bg-[var(--background)] px-3 text-xs text-white outline-none focus:border-green-500"
+              />
+            </div>
 
             <div className="mt-6 flex flex-wrap justify-end gap-3">
               <button
@@ -2196,7 +2254,7 @@ export default function CustomerDetailPage() {
               <div className="flex items-center justify-between border border-emerald-500/30 bg-emerald-500/10 p-3">
                 <div>
                   <span className="text-[10px] font-bold uppercase text-emerald-300">Amount Paid</span>
-                  <p className="text-xs text-[var(--text-muted)]">{selectedReceipt.payment_method}</p>
+                  <p className="text-xs text-[var(--text-muted)]">{formatEnumLabel(selectedReceipt.payment_method)}</p>
                 </div>
                 <span className="font-mono text-xl font-bold text-emerald-400">
                   {formatMoney(selectedReceipt.amount)}

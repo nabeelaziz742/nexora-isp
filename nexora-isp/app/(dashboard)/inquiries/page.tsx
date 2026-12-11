@@ -429,35 +429,35 @@ export default function InquiriesPage() {
             <ClipboardList className="h-4 w-4 text-blue-400" />
             <span className="text-xs font-medium uppercase tracking-wider">Total Leads</span>
           </div>
-          <p className="mt-2 text-2xl font-bold text-white">{stats.total}</p>
+          {loading ? <Skeleton className="mt-2 h-8 w-16" /> : <p className="mt-2 text-2xl font-bold text-white">{stats.total}</p>}
         </div>
         <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 backdrop-blur-sm">
           <div className="flex items-center gap-2 text-slate-400">
             <Layers className="h-4 w-4 text-amber-400" />
             <span className="text-xs font-medium uppercase tracking-wider">Pending / New</span>
           </div>
-          <p className="mt-2 text-2xl font-bold text-amber-400">{stats.pending}</p>
+          {loading ? <Skeleton className="mt-2 h-8 w-16" /> : <p className="mt-2 text-2xl font-bold text-amber-400">{stats.pending}</p>}
         </div>
         <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 backdrop-blur-sm">
           <div className="flex items-center gap-2 text-slate-400">
             <ClipboardCheck className="h-4 w-4 text-emerald-400" />
             <span className="text-xs font-medium uppercase tracking-wider">Feasible</span>
           </div>
-          <p className="mt-2 text-2xl font-bold text-emerald-400">{stats.feasible}</p>
+          {loading ? <Skeleton className="mt-2 h-8 w-16" /> : <p className="mt-2 text-2xl font-bold text-emerald-400">{stats.feasible}</p>}
         </div>
         <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 backdrop-blur-sm">
           <div className="flex items-center gap-2 text-slate-400">
             <UserCheck className="h-4 w-4 text-sky-400" />
             <span className="text-xs font-medium uppercase tracking-wider">Converted</span>
           </div>
-          <p className="mt-2 text-2xl font-bold text-sky-400">{stats.converted}</p>
+          {loading ? <Skeleton className="mt-2 h-8 w-16" /> : <p className="mt-2 text-2xl font-bold text-sky-400">{stats.converted}</p>}
         </div>
         <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 backdrop-blur-sm">
           <div className="flex items-center gap-2 text-slate-400">
             <XCircle className="h-4 w-4 text-rose-400" />
             <span className="text-xs font-medium uppercase tracking-wider">Not Feasible / Lost</span>
           </div>
-          <p className="mt-2 text-2xl font-bold text-rose-400">{stats.notFeasibleOrLost}</p>
+          {loading ? <Skeleton className="mt-2 h-8 w-16" /> : <p className="mt-2 text-2xl font-bold text-rose-400">{stats.notFeasibleOrLost}</p>}
         </div>
       </div>
 

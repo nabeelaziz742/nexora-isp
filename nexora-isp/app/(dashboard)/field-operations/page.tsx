@@ -22,6 +22,7 @@ import {
   useState,
 } from "react";
 
+import { formatEnumLabel } from "@/lib/format-label";
 import {
   CreateWorkOrderInput,
   CurrentSession,
@@ -693,7 +694,7 @@ export default function FieldOperationsPage() {
                       </p>
 
                       <p className="mt-1 text-[11px] text-slate-600">
-                        {workOrder.work_type}
+                        {formatEnumLabel(workOrder.work_type)}
                       </p>
                     </td>
 
@@ -737,7 +738,7 @@ export default function FieldOperationsPage() {
                           workOrder.priority,
                         )}`}
                       >
-                        {workOrder.priority}
+                        {formatEnumLabel(workOrder.priority)}
                       </span>
                     </td>
 
@@ -747,7 +748,7 @@ export default function FieldOperationsPage() {
                           workOrder.status,
                         )}`}
                       >
-                        {workOrder.status}
+                        {formatEnumLabel(workOrder.status)}
                       </span>
                     </td>
 
