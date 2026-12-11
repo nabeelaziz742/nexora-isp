@@ -175,6 +175,18 @@ export const communicationsService = {
     );
   },
 
+  createSchedule(data: {
+    automation: string;
+    frequency: string;
+    next_run: string;
+    is_enabled: boolean;
+  }) {
+    return apiClient.post<CommunicationDashboardScheduleItem>(
+      "/communications/schedules/",
+      data,
+    );
+  },
+
   updateSchedule(id: string, data: Partial<{ is_enabled: boolean; frequency: string; next_run: string }>) {
     return apiClient.patch<CommunicationDashboardScheduleItem>(
       `/communications/schedules/${id}/`,
