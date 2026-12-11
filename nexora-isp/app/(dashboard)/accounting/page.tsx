@@ -43,6 +43,8 @@ import { dealersService, type DealerItem } from "@/services/dealers.service";
 import Skeleton from "@/components/ui/Skeleton";
 import ErrorState from "@/components/ui/ErrorState";
 import { formatEnumLabel } from "@/lib/format-label";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import { toast } from "sonner";
 
 type TabKey =
   | "overview"
@@ -213,38 +215,51 @@ export default function AccountingWorkspacePage() {
     });
   }, [journals, journalRefFilter, journalSearch]);
 
-  // Handle Reverse Journal
-  const handleReverseJournal = async (entry: JournalEntry) => {
-    const reason = prompt(`Enter reason for reversing journal ${entry.entry_number}:`);
-    if (!reason) return;
-    try {
-      await accountingService.reverseJournalEntry(entry.id, reason);
-      await loadBaseData();
-      alert("Journal entry reversed successfully.");
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Failed to reverse journal entry.");
-    }
+  // Reverse / close / reopen actions are confirmed in an in-app dialog.
+  const [pendingAction, setPendingAction] = useState<
+    | { kind: "reverse"; entry: JournalEntry }
+    | { kind: "reopen"; period: FinancialPeriodRecord }
+    | { kind: "close"; period: FinancialPeriodRecord }
+    | null
+  >(null);
+  const [actionBusy, setActionBusy] = useState(false);
+
+  const handleReverseJournal = (entry: JournalEntry) => {
+    setPendingAction({ kind: "reverse", entry });
   };
 
-  // Handle Close / Reopen Period
-  const handleTogglePeriod = async (period: FinancialPeriodRecord) => {
-    if (period.is_closed) {
-      const reason = prompt(`Enter authorization reason to reopen ${period.name}:`);
-      if (!reason) return;
-      try {
-        await accountingService.reopenFinancialPeriod(period.id, reason);
-        await loadBaseData();
-      } catch (err: unknown) {
-        alert(err instanceof Error ? err.message : "Failed to reopen period.");
+  const handleTogglePeriod = (period: FinancialPeriodRecord) => {
+    setPendingAction({ kind: period.is_closed ? "reopen" : "close", period });
+  };
+
+  const runPendingAction = async (reason: string) => {
+    if (!pendingAction) return;
+    setActionBusy(true);
+    try {
+      if (pendingAction.kind === "reverse") {
+        await accountingService.reverseJournalEntry(pendingAction.entry.id, reason);
+        toast.success("Journal entry reversed.");
+      } else if (pendingAction.kind === "reopen") {
+        await accountingService.reopenFinancialPeriod(pendingAction.period.id, reason);
+        toast.success("Financial period reopened.");
+      } else {
+        await accountingService.closeFinancialPeriod(pendingAction.period.id);
+        toast.success("Financial period closed.");
       }
-    } else {
-      if (!confirm(`Are you sure you want to close financial period ${period.name}? No further entries can be posted into this period.`)) return;
-      try {
-        await accountingService.closeFinancialPeriod(period.id);
-        await loadBaseData();
-      } catch (err: unknown) {
-        alert(err instanceof Error ? err.message : "Failed to close period.");
-      }
+      setPendingAction(null);
+      await loadBaseData();
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : pendingAction.kind === "reverse"
+            ? "Failed to reverse journal entry."
+            : pendingAction.kind === "reopen"
+              ? "Failed to reopen period."
+              : "Failed to close period.",
+      );
+    } finally {
+      setActionBusy(false);
     }
   };
 
@@ -1788,6 +1803,44 @@ export default function AccountingWorkspacePage() {
           }}
         />
       )}
+
+      <ConfirmDialog
+        open={pendingAction !== null}
+        busy={actionBusy}
+        destructive={pendingAction?.kind !== "reopen"}
+        title={
+          pendingAction?.kind === "reverse"
+            ? `Reverse journal ${pendingAction.entry.entry_number}?`
+            : pendingAction?.kind === "reopen"
+              ? `Reopen ${pendingAction.period.name}?`
+              : pendingAction?.kind === "close"
+                ? `Close ${pendingAction.period.name}?`
+                : ""
+        }
+        description={
+          pendingAction?.kind === "reverse"
+            ? "A balancing reversal entry is posted and the original is marked reversed."
+            : pendingAction?.kind === "reopen"
+              ? "Entries can be posted into this period again."
+              : "No further entries can be posted into this period."
+        }
+        reasonLabel={
+          pendingAction?.kind === "reverse"
+            ? "Reason for reversal"
+            : pendingAction?.kind === "reopen"
+              ? "Authorization reason"
+              : undefined
+        }
+        confirmLabel={
+          pendingAction?.kind === "reverse"
+            ? "Reverse Entry"
+            : pendingAction?.kind === "reopen"
+              ? "Reopen Period"
+              : "Close Period"
+        }
+        onConfirm={runPendingAction}
+        onCancel={() => setPendingAction(null)}
+      />
     </div>
   );
 }

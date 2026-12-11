@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 
 import {
   Plus,
@@ -188,14 +189,20 @@ export default function CommunicationAutomationsPage() {
     }
   }
 
-  async function handleDelete(id: string) {
-    if (
-      !confirm(
-        "Delete this automation?",
-      )
-    )
-      return;
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
+  function handleDelete(id: string, name: string) {
+    setDeleteTarget({ id, name });
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    const id = deleteTarget.id;
+    setDeleting(true);
     try {
       await communicationsService.deleteAutomation(
         id,
@@ -212,6 +219,9 @@ export default function CommunicationAutomationsPage() {
       toast.error(
         "Unable to delete automation.",
       );
+    } finally {
+      setDeleting(false);
+      setDeleteTarget(null);
     }
   }
 
@@ -686,6 +696,7 @@ export default function CommunicationAutomationsPage() {
                             onClick={() =>
                               handleDelete(
                                 automation.id,
+                                automation.name,
                               )
                             }
                             className="rounded-md border border-[#202938] bg-[#111827] p-2 transition hover:border-red-500"
@@ -775,6 +786,22 @@ export default function CommunicationAutomationsPage() {
 
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        busy={deleting}
+        destructive
+        title="Delete automation?"
+        description={
+          <>
+            <span className="text-white">{deleteTarget?.name}</span> and its
+            schedules will be removed. This cannot be undone.
+          </>
+        }
+        confirmLabel="Delete"
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
 
     </div>
   );
