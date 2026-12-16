@@ -337,10 +337,10 @@ export default function DealerLayout({ children }: { children: React.ReactNode }
               {headerCash !== null && (
                 <Link
                   href="/dealer/accounts"
-                  title={me.is_dealer ? "Cash your employees hold right now" : "Cash you collected and have not handed over"}
+                  title={me.is_dealer ? "Money your employees collected and have not settled yet" : "Money you collected and have not settled with your dealer"}
                   className="mr-1 flex h-9 items-center gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs text-emerald-300 hover:bg-emerald-500/20"
                 >
-                  <span className="hidden sm:inline">{me.is_dealer ? "Team cash" : "Cash in hand"}:</span>
+                  <span className="hidden sm:inline">{me.is_dealer ? "With employees" : "To settle"}:</span>
                   <span className="font-semibold">Rs {Number(headerCash).toLocaleString("en-PK", { maximumFractionDigits: 0 })}</span>
                 </Link>
               )}

@@ -798,8 +798,8 @@ export default function DealerCustomersList({
                   <option value="">Me ({me.name})</option>
                   {employees.map((e) => <option key={e.id} value={e.id}>{e.full_name}</option>)}
                 </select>
-                {collector && method === "CASH" && (
-                  <span className="mt-1 block text-[11px] text-slate-500">This cash is added to their cash in hand.</span>
+                {collector && (
+                  <span className="mt-1 block text-[11px] text-slate-500">This amount is added to their balance with you.</span>
                 )}
               </label>
             )}

@@ -1,8 +1,8 @@
 """Cash in hand: what a dealer's employee collected and has not handed over yet.
 
-Every cash payment an employee collected adds to their cash in hand (JazzCash,
-bank and card payments never pass through their hands, so they do not count),
-on top of any opening balance the dealer entered; reversing a payment
+Every payment an employee collected (cash, JazzCash, Easypaisa or bank) adds
+to what they owe their dealer, on top of any opening balance the dealer
+entered; they settle all of it with the dealer. Reversing a payment
 takes it back off, and so does an expense the ISP approved (it was paid
 from that cash). When the employee hands the money over, to their dealer or
 to the ISP office, a DealerCashHandover is recorded for the full balance and
@@ -35,7 +35,6 @@ def employee_cash_in_hand(employee: DealerEmployee) -> Decimal:
         .filter(
             collected_by_id=employee.membership.user_id,
             service_account__customer__dealer_id=employee.dealer_id,
-            payment_method=Payment.Method.CASH,
             is_reversed=False,
         )
         .aggregate(total=Sum("amount"))["total"]
