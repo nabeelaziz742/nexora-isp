@@ -139,6 +139,7 @@ export default function DealerCustomersList({
     cnic: "",
     address_line: "",
     area: "",
+    nearest_location: "",
   });
   const [editAreas, setEditAreas] = useState<{ id: string; name: string; city: string }[]>([]);
   const [editSaving, setEditSaving] = useState(false);
@@ -280,6 +281,7 @@ export default function DealerCustomersList({
       cnic: row.cnic,
       address_line: row.address_line,
       area: row.area,
+      nearest_location: row.nearest_location ?? "",
     });
     try {
       const opts = await dealerPortalService.getCustomerEditOptions(row.customer_id);
@@ -292,6 +294,7 @@ export default function DealerCustomersList({
         cnic: opts.customer.cnic ?? "",
         address_line: opts.customer.address_line,
         area: opts.customer.area ?? "",
+        nearest_location: opts.customer.nearest_location ?? "",
       });
       setEditAreas(opts.areas);
     } catch {
@@ -522,6 +525,7 @@ export default function DealerCustomersList({
                         <div className="text-[11px] text-slate-500">
                           {row.customer_number}
                           {row.area ? ` · ${row.area}` : ""}
+                          {row.nearest_location ? ` (${row.nearest_location})` : ""}
                           {row.assigned_employee_name ? ` · ${row.assigned_employee_name}` : ""}
                         </div>
                       </td>
@@ -666,6 +670,7 @@ export default function DealerCustomersList({
                         <p className="mt-1 text-xs text-slate-400">
                           {row.package_name} · {row.billing_mode === "PREPAID" ? "Prepaid" : "Monthly"}
                           {row.area ? ` · ${row.area}` : ""}
+                          {row.nearest_location ? ` (${row.nearest_location})` : ""}
                           {row.assigned_employee_name ? ` · Assigned: ${row.assigned_employee_name}` : ""}
                         </p>
                       </div>
@@ -898,6 +903,15 @@ export default function DealerCustomersList({
               <label className="text-xs text-slate-400 sm:col-span-2">
                 Address *
                 <input value={editForm.address_line} onChange={(e) => setEditForm((f) => ({ ...f, address_line: e.target.value }))} className={inputClass} />
+              </label>
+              <label className="text-xs text-slate-400 sm:col-span-2">
+                Nearest location
+                <input
+                  value={editForm.nearest_location ?? ""}
+                  onChange={(e) => setEditForm((f) => ({ ...f, nearest_location: e.target.value }))}
+                  placeholder="e.g. near Jamia Masjid"
+                  className={inputClass}
+                />
               </label>
             </div>
             <div className="mt-5 flex gap-2">

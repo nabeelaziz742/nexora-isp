@@ -397,6 +397,7 @@ def _service_row(service: ServiceAccount, today: date) -> dict:
         "address_line": customer.address_line,
         "city": customer.city,
         "area": customer.area,
+        "nearest_location": customer.nearest_location,
         "package_name": service.internet_package.name,
         "monthly_price": str(service.internet_package.monthly_price),
         "status": service.status,
@@ -988,6 +989,9 @@ def create_dealer_customer_request(*, organization, dealer: Dealer, actor, data:
         address_line=data["address_line"].strip(),
         city=data["city"].strip(),
         area=data.get("area", "").strip(),
+        nearest_location=data.get("nearest_location", "").strip(),
+        requested_billing_day=data.get("billing_day"),
+        bill_from_this_month=data.get("bill_this_month", True),
         preferred_package=package,
         connection_type=data.get("connection_type") or Inquiry.ConnectionType.FIBER,
         source=Inquiry.Source.DEALER,
@@ -1020,6 +1024,11 @@ class DealerCustomerRequestSerializer(serializers.Serializer):
     address_line = serializers.CharField(max_length=500)
     city = serializers.CharField(max_length=100)
     area = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
+    nearest_location = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+    # Day of the month the bill is made (1-28); blank lets the office choose.
+    billing_day = serializers.IntegerField(required=False, allow_null=True, default=None, min_value=1, max_value=28)
+    # Ticked: bill from the month of connection. Not ticked: first bill next month.
+    bill_this_month = serializers.BooleanField(required=False, default=True)
     preferred_package = serializers.UUIDField(required=False, allow_null=True)
     connection_type = serializers.ChoiceField(choices=Inquiry.ConnectionType.choices, required=False)
     # Which of the dealer's employees this customer is tagged to (optional).
@@ -1051,6 +1060,9 @@ def _request_row(inquiry: Inquiry) -> dict:
         "full_name": inquiry.full_name,
         "phone": inquiry.phone,
         "area": inquiry.area,
+        "nearest_location": inquiry.nearest_location,
+        "billing_day": inquiry.requested_billing_day,
+        "bill_this_month": inquiry.bill_from_this_month,
         "package_name": inquiry.preferred_package.name if inquiry.preferred_package else "",
         "assigned_employee_id": str(employee.id) if employee else None,
         "assigned_employee_name": (employee_user.get_full_name() or employee_user.email) if employee_user else "",

@@ -379,6 +379,13 @@ class Customer(TenantScopedModel):
         blank=True,
     )
 
+    # A landmark that helps a technician find the house ("near Jamia Masjid").
+    nearest_location = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+    )
+
     city = models.CharField(
         max_length=150,
     )
@@ -635,6 +642,13 @@ class BillingProfile(TenantScopedModel):
 
     due_day = models.PositiveSmallIntegerField()
 
+    # First month the monthly run may bill (1st of that month). Empty means
+    # billing started in the month of connection.
+    first_bill_month = models.DateField(
+        null=True,
+        blank=True,
+    )
+
     is_active = models.BooleanField(
         default=True,
     )
@@ -846,6 +860,21 @@ class Inquiry(TenantScopedModel):
         blank=True,
         on_delete=models.SET_NULL,
         related_name="requested_inquiries",
+    )
+
+    # Asked for by the dealer and used when the office converts the request.
+    nearest_location = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+    )
+    requested_billing_day = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+    )
+    # True: first bill for the month of connection. False: first bill next month.
+    bill_from_this_month = models.BooleanField(
+        default=True,
     )
 
     status = models.CharField(

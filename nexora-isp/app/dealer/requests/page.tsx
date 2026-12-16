@@ -20,10 +20,14 @@ const EMPTY: DealerRequestPayload = {
   customer_number: "",
   phone: "",
   alternate_phone: "",
+  email: "",
   cnic: "",
   address_line: "",
   city: "",
   area: "",
+  nearest_location: "",
+  billing_day: null,
+  bill_this_month: true,
   preferred_package: "",
   assigned_employee: "",
   notes: "",
@@ -150,8 +154,21 @@ export default function DealerRequestsPage() {
             <input inputMode="tel" value={form.alternate_phone} onChange={(e) => set("alternate_phone", e.target.value)} className={inputClass} />
           </label>
           <label className="text-xs text-slate-400 sm:col-span-2">
+            Email
+            <input type="email" value={form.email} onChange={(e) => set("email", e.target.value)} placeholder="Optional" className={inputClass} />
+          </label>
+          <label className="text-xs text-slate-400 sm:col-span-2">
             Address *
             <input value={form.address_line} onChange={(e) => set("address_line", e.target.value)} placeholder="House / street / block" className={inputClass} />
+          </label>
+          <label className="text-xs text-slate-400 sm:col-span-2">
+            Nearest location
+            <input
+              value={form.nearest_location}
+              onChange={(e) => set("nearest_location", e.target.value)}
+              placeholder="e.g. near Jamia Masjid"
+              className={inputClass}
+            />
           </label>
           <label className="text-xs text-slate-400">
             Area
@@ -197,7 +214,34 @@ export default function DealerRequestsPage() {
               ))}
             </select>
           </label>
-          
+          <label className="text-xs text-slate-400">
+            Billing date
+            <select
+              value={form.billing_day ?? ""}
+              onChange={(e) => set("billing_day", e.target.value ? Number(e.target.value) : null)}
+              className={inputClass}
+            >
+              <option value="">Office decides</option>
+              {Array.from({ length: 28 }, (_, i) => i + 1).map((day) => (
+                <option key={day} value={day}>{day} of every month</option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-start gap-2 self-end pb-2 text-xs text-slate-300">
+            <input
+              type="checkbox"
+              checked={form.bill_this_month ?? true}
+              onChange={(e) => set("bill_this_month", e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-[#263142] bg-[#070A0F]"
+            />
+            <span>
+              Bill from this month
+              <span className="block text-[11px] text-slate-500">
+                {form.bill_this_month ?? true ? "First bill is made for the month of connection." : "No bill this month. First bill next month."}
+              </span>
+            </span>
+          </label>
+
             <label className="text-xs text-slate-400 sm:col-span-2">
               Assign Employee
               <select
@@ -247,7 +291,9 @@ export default function DealerRequestsPage() {
                     {row.customer_number ? <span className="text-slate-500"> · ID {row.customer_number}</span> : ""}
                   </p>
                   <p className="text-xs text-slate-500">
-                    {row.phone}{row.area ? ` · ${row.area}` : ""}{row.package_name ? ` · ${row.package_name}` : ""}
+                    {row.phone}{row.area ? ` · ${row.area}` : ""}{row.nearest_location ? ` (${row.nearest_location})` : ""}
+                    {row.package_name ? ` · ${row.package_name}` : ""}
+                    {row.bill_this_month === false ? " · first bill next month" : ""}
                   </p>
                   <p className="text-[11px] text-slate-500">
                     {row.inquiry_number} · {new Date(row.created_at).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}

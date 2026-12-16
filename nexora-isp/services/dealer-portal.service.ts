@@ -314,6 +314,7 @@ export interface DealerCustomerRow {
   address_line: string;
   city: string;
   area: string;
+  nearest_location?: string;
   package_name: string;
   monthly_price: string;
   status: string;
@@ -335,6 +336,7 @@ export interface DealerCustomerEditPayload {
   cnic?: string;
   address_line: string;
   area?: string;
+  nearest_location?: string;
 }
 
 export interface DealerCustomerLedgerEntry {
@@ -452,6 +454,9 @@ export interface DealerRequestRow {
   full_name: string;
   phone: string;
   area: string;
+  nearest_location?: string;
+  billing_day?: number | null;
+  bill_this_month?: boolean;
   package_name: string;
   assigned_employee_id?: string | null;
   assigned_employee_name?: string;
@@ -465,10 +470,16 @@ export interface DealerRequestPayload {
   customer_number: string;
   phone: string;
   alternate_phone?: string;
+  email?: string;
   cnic?: string;
   address_line: string;
   city: string;
   area?: string;
+  nearest_location?: string;
+  // Day of the month the bill is made (1-28); null lets the office choose.
+  billing_day?: number | null;
+  // true: bill from this month. false: first bill next month.
+  bill_this_month?: boolean;
   preferred_package?: string | null;
   assigned_employee?: string | null;
   notes?: string;

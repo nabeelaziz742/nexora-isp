@@ -403,6 +403,11 @@ def generate_monthly_invoices(
             Q(service_account__activated_at__isnull=True)
             | Q(service_account__activated_at__date__lte=billing_period_end)
         )
+        # Connections whose first bill was moved to a later month.
+        .filter(
+            Q(first_bill_month__isnull=True)
+            | Q(first_bill_month__lte=billing_period_start)
+        )
         .select_related("service_account", "service_account__internet_package")
         .order_by("service_account__service_number")
     )
