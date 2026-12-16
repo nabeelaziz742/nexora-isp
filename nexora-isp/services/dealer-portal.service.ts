@@ -219,6 +219,7 @@ export interface DealerMe {
   right_groups?: DealerRightGroup[];
   // Employees only: cash collected and not yet handed over.
   cash_in_hand?: string;
+  account_number?: string;
   last_cash_handover?: DealerCashHandover | null;
 }
 
@@ -226,6 +227,8 @@ export interface EmployeeCashRow {
   employee_id: string;
   name: string;
   phone: string;
+  account_number: string;
+  opening_balance: string;
   is_active: boolean;
   cash_in_hand: string;
   last_handover: DealerCashHandover | null;
@@ -292,6 +295,8 @@ export interface DealerSummary {
   commission_this_month?: string;
   payout?: DealerPayout;
   parent_dealer_name?: string | null;
+  // Dealer only: cash every employee holds right now.
+  team_cash_in_hand?: string;
 }
 
 export interface DealerCustomerRow {
@@ -387,6 +392,17 @@ export interface DealerCollectionRow {
   can_reverse?: boolean;
   collected_by_me: boolean;
   collected_by: string;
+  collector_user_id: string;
+  received_by: string;
+  is_cash: boolean;
+}
+
+export interface DealerCollectorTotal {
+  name: string;
+  user_id: string;
+  total: string;
+  cash: string;
+  count: number;
 }
 
 export interface DealerCollections {
@@ -395,7 +411,7 @@ export interface DealerCollections {
   collected_by_me: string;
   can_view_all_collections?: boolean;
   commission?: string;
-  by_person: { name: string; total: string }[];
+  by_person: DealerCollectorTotal[];
   results: DealerCollectionRow[];
 }
 
@@ -406,6 +422,7 @@ export interface DealerEmployee {
   full_name: string;
   email: string;
   phone: string;
+  account_number?: string;
   is_active: boolean;
   rights: DealerRights;
   created_at: string;
@@ -790,7 +807,14 @@ export const dealerPortalService = {
 
   collectPayment(
     serviceId: string,
-    payload: { amount: string; payment_method: DealerPaymentMethod; reference?: string; notes?: string; paid_at?: string },
+    payload: {
+      amount: string;
+      payment_method: DealerPaymentMethod;
+      reference?: string;
+      notes?: string;
+      paid_at?: string;
+      collected_by_employee?: string | null;
+    },
   ) {
     return apiRequest<{ receipt: DealerReceipt; service: DealerCustomerRow }>(
       `/dealer-portal/services/${serviceId}/payments/`,
@@ -800,7 +824,13 @@ export const dealerPortalService = {
 
   recharge(
     serviceId: string,
-    payload: { months: number; payment_method: DealerPaymentMethod; reference?: string; paid_at?: string },
+    payload: {
+      months: number;
+      payment_method: DealerPaymentMethod;
+      reference?: string;
+      paid_at?: string;
+      collected_by_employee?: string | null;
+    },
   ) {
     return apiRequest<{ receipt: DealerReceipt | null; amount: string; new_expiry_date: string; service: DealerCustomerRow }>(
       `/dealer-portal/services/${serviceId}/recharge/`,
@@ -853,6 +883,13 @@ export const dealerPortalService = {
 
   getMyCash() {
     return apiRequest<{ cash_in_hand: string; history: DealerCashHandover[] }>("/dealer-portal/cash/");
+  },
+
+  setOpeningBalance(employeeId: string, amount: string, notes = "") {
+    return apiRequest<{ employee: EmployeeCashRow }>(`/dealer-portal/employees/${employeeId}/opening-balance/`, {
+      method: "POST",
+      body: { amount, notes },
+    });
   },
 
   receiveEmployeeCash(employeeId: string, notes = "") {

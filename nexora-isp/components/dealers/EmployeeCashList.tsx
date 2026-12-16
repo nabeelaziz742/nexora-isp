@@ -21,14 +21,34 @@ export default function EmployeeCashList({
   load,
   receive,
   receiverLabel,
+  setOpening,
 }: {
   load: () => Promise<EmployeeCashTeam>;
   receive: (employeeId: string) => Promise<CashReceivedResult>;
   receiverLabel: string;
+  // Dealer only: enter cash an employee already held before Nexora.
+  setOpening?: (employeeId: string, amount: string) => Promise<unknown>;
 }) {
   const [team, setTeam] = useState<EmployeeCashTeam | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
+  const [openingFor, setOpeningFor] = useState("");
+  const [openingAmount, setOpeningAmount] = useState("");
+
+  async function saveOpening(employeeId: string, name: string) {
+    if (!setOpening || openingAmount === "" || Number(openingAmount) < 0) return;
+    setBusy(employeeId);
+    try {
+      await setOpening(employeeId, openingAmount);
+      toast.success(`Opening balance for ${name} saved.`);
+      setOpeningFor("");
+      await refresh();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "That could not be saved. Please try again.");
+    } finally {
+      setBusy("");
+    }
+  }
 
   const refresh = useCallback(async () => {
     try {
@@ -90,10 +110,48 @@ export default function EmployeeCashList({
                   {!row.is_active && <span className="ml-2 text-[11px] text-slate-500">(login off)</span>}
                 </p>
                 <p className="text-xs text-slate-500">
+                  {row.account_number && <span className="mr-1 font-mono text-slate-400">{row.account_number} ·</span>}
                   {row.last_handover ? `Last: ${handoverText(row.last_handover)}` : "Nothing handed over yet"}
+                  {Number(row.opening_balance) > 0 && ` · Opening ${pkr(row.opening_balance)}`}
                 </p>
+                {setOpening && openingFor === row.employee_id && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <input
+                      type="number"
+                      min="0"
+                      inputMode="numeric"
+                      value={openingAmount}
+                      onChange={(e) => setOpeningAmount(e.target.value)}
+                      placeholder="Cash they already hold"
+                      className="h-8 w-40 rounded-lg border border-[#263142] bg-[#070A0F] px-2 text-xs text-slate-200 focus:border-blue-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void saveOpening(row.employee_id, row.name)}
+                      disabled={busy === row.employee_id || openingAmount === ""}
+                      className="h-8 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-40"
+                    >
+                      Save
+                    </button>
+                    <button type="button" onClick={() => setOpeningFor("")} className="h-8 px-2 text-xs text-slate-400 hover:text-white">
+                      Cancel
+                    </button>
+                  </div>
+                )}
               </div>
               <div className="flex items-center gap-3">
+                {setOpening && openingFor !== row.employee_id && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpeningFor(row.employee_id);
+                      setOpeningAmount(Number(row.opening_balance) > 0 ? String(Number(row.opening_balance)) : "");
+                    }}
+                    className="text-[11px] text-blue-400 hover:text-blue-300"
+                  >
+                    Opening balance
+                  </button>
+                )}
                 <span className={`whitespace-nowrap text-sm font-bold ${hasCash ? "text-amber-400" : "text-slate-500"}`}>{pkr(row.cash_in_hand)}</span>
                 <button
                   onClick={() => markReceived(row.employee_id, row.name, row.cash_in_hand)}

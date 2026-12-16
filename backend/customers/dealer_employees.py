@@ -31,6 +31,7 @@ def employee_row(employee: DealerEmployee) -> dict:
         "full_name": user.get_full_name() or user.email,
         "email": user.email,
         "phone": employee.phone,
+        "account_number": employee.account_number,
         "is_active": employee.membership.is_active and user.is_active,
         "rights": {right: getattr(employee, right) for right in DealerEmployee.RIGHTS},
         "created_at": employee.created_at.isoformat(),

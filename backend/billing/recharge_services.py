@@ -96,6 +96,7 @@ def recharge_service(
     reference: str = "",
     notes: str = "",
     paid_at: datetime | None = None,
+    collected_by=None,
 ) -> RechargeResult:
     if not organization.is_active:
         raise BillingDomainError("Organization is inactive.")
@@ -160,6 +161,7 @@ def recharge_service(
                 {"invoice_id": invoice.id, "amount": invoice.outstanding_amount},
             ],
             paid_at=paid_at,
+            collected_by=collected_by,
         )
         invoice.refresh_from_db()
 

@@ -1486,6 +1486,14 @@ class DealerEmployee(TenantScopedModel):
     can_add_journal_entries = models.BooleanField(default=False)
     can_void_journal_entries = models.BooleanField(default=False)
 
+    # The employee's own account in the dealer's books, e.g. EMP-D001-003.
+    # Numbered per dealer when the employee is created and never reused.
+    account_number = models.CharField(max_length=50, blank=True, default="")
+    account_sequence = models.PositiveIntegerField(default=0)
+    # Cash the employee already held when the dealer moved to Nexora.
+    opening_balance = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    opening_balance_set_at = models.DateTimeField(null=True, blank=True)
+
     created_at = models.DateTimeField(
         auto_now_add=True,
     )
@@ -1500,6 +1508,20 @@ class DealerEmployee(TenantScopedModel):
 
     def __str__(self):
         return f"{self.membership.user.get_full_name() or self.membership.user.email} ({self.dealer.dealer_code})"
+
+    def save(self, *args, **kwargs):
+        if not self.account_number and self.dealer_id:
+            last = (
+                DealerEmployee.objects.filter(dealer_id=self.dealer_id)
+                .exclude(pk=self.pk)
+                .aggregate(top=models.Max("account_sequence"))["top"]
+                or 0
+            )
+            self.account_sequence = last + 1
+            self.account_number = f"EMP-{self.dealer.dealer_code}-{self.account_sequence:03d}"
+            if kwargs.get("update_fields") is not None:
+                kwargs["update_fields"] = list(kwargs["update_fields"]) + ["account_number", "account_sequence"]
+        super().save(*args, **kwargs)
 
 class DealerCashHandover(TenantScopedModel):
     """Cash an employee handed over: to their dealer, or to the ISP office.

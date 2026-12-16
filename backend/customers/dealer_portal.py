@@ -429,7 +429,7 @@ class DealerSummaryView(DealerPortalView):
             paid_at__date__lt=end,
         )
         collected = payments.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
-        by_me = payments.filter(received_by=request.user).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+        by_me = payments.filter(collected_by=request.user).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
         outstanding = Decimal("0.00")
         expiring = 0
         for svc in services:
@@ -484,6 +484,7 @@ class DealerSummaryView(DealerPortalView):
             data["me"]["last_cash_handover"] = last[0] if last else None
             data["dealer"].pop("commission_rate")
             data["dealer"].pop("commission_type")
+            data["me"]["account_number"] = effective_employee.account_number
             data.pop("commission_this_month")
             data.pop("payout")
             if not (rights["can_view_collections"] or rights["can_view_all_collections"]):
@@ -502,6 +503,10 @@ class DealerSummaryView(DealerPortalView):
                     "collected_by_me_this_month",
                 ):
                     data.pop(key, None)
+        else:
+            from customers.dealer_cash import _team_response
+
+            data["team_cash_in_hand"] = _team_response(request.organization, dealer)["total_cash_in_hand"]
         return Response(data)
 
 
@@ -578,6 +583,8 @@ class DealerPaymentSerializer(serializers.Serializer):
     reference = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
     notes = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
     paid_at = serializers.CharField(max_length=40, required=False, allow_blank=True, allow_null=True, default=None)
+    # The dealer's employee who took the money; blank means whoever is logged in.
+    collected_by_employee = serializers.UUIDField(required=False, allow_null=True, default=None)
 
 
 class DealerRechargeSerializer(serializers.Serializer):
@@ -585,6 +592,36 @@ class DealerRechargeSerializer(serializers.Serializer):
     payment_method = serializers.ChoiceField(choices=[(m.value, m.label) for m in DEALER_PAYMENT_METHODS])
     reference = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
     paid_at = serializers.CharField(max_length=40, required=False, allow_blank=True, allow_null=True, default=None)
+    collected_by_employee = serializers.UUIDField(required=False, allow_null=True, default=None)
+
+
+def _resolve_collector(request, employee_id):
+    """Who took the money from the customer.
+
+    An employee can only record cash they collected themselves. The dealer
+    (or the ISP office acting as the dealer) can enter it for one of their
+    employees, so it lands in that employee's cash in hand.
+    """
+    acting_employee = None if is_owner_or_admin_impersonation(request) else request.dealer_employee
+    if acting_employee is not None:
+        if employee_id and str(employee_id) != str(acting_employee.id):
+            raise ValidationError({"collected_by_employee": "You can only record money you collected yourself."})
+        return request.user
+    if not employee_id:
+        return request.user
+    employee = (
+        DealerEmployee.objects.for_organization(request.organization)
+        .filter(dealer=request.dealer, id=employee_id)
+        .select_related("membership__user")
+        .first()
+    )
+    if employee is None:
+        raise ValidationError({"collected_by_employee": "This employee was not found."})
+    return employee.membership.user
+
+
+def _person_name(user) -> str:
+    return (user.get_full_name() or user.email) if user else "Office"
 
 
 def _resolve_dealer_paid_at(request, raw_paid_at: str | None) -> tuple[datetime | None, date | None]:
@@ -666,7 +703,11 @@ class DealerCollectPaymentView(DealerPortalView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         paid_at_dt, target_date = _resolve_dealer_paid_at(request, data.get("paid_at"))
-        notes = f"Collected by {_collector_label(request)}. {data['notes']}".strip()
+        collector = _resolve_collector(request, data.get("collected_by_employee"))
+        label = _collector_label(request)
+        if collector.pk != request.user.pk:
+            label = f"{_person_name(collector)}, entered by {label}"
+        notes = f"Collected by {label}. {data['notes']}".strip()
         try:
             payment = record_payment_with_allocations(
                 organization=request.organization,
@@ -677,6 +718,7 @@ class DealerCollectPaymentView(DealerPortalView):
                 reference=data["reference"],
                 notes=notes,
                 paid_at=paid_at_dt,
+                collected_by=collector,
             )
         except BillingDomainError as exc:
             raise ValidationError({"detail": str(exc)}) from exc
@@ -700,6 +742,7 @@ class DealerRechargeView(DealerPortalView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         paid_at_dt, target_date = _resolve_dealer_paid_at(request, data.get("paid_at"))
+        collector = _resolve_collector(request, data.get("collected_by_employee"))
         try:
             result = recharge_service(
                 organization=request.organization,
@@ -710,6 +753,7 @@ class DealerRechargeView(DealerPortalView):
                 reference=data["reference"],
                 notes=f"Recharged by {_collector_label(request)}.",
                 paid_at=paid_at_dt,
+                collected_by=collector,
             )
         except BillingDomainError as exc:
             raise ValidationError({"detail": str(exc)}) from exc
@@ -803,11 +847,11 @@ class DealerCollectionsView(DealerPortalView):
                 paid_at__date__gte=start,
                 paid_at__date__lt=end,
             )
-            .select_related("service_account__customer", "received_by")
+            .select_related("service_account__customer", "received_by", "collected_by")
             .order_by("-paid_at")
         )
         if not can_see_all_collections:
-            payments = payments.filter(received_by=request.user)
+            payments = payments.filter(collected_by=request.user)
 
         rows = []
         for p in payments[:500]:
@@ -834,8 +878,11 @@ class DealerCollectionsView(DealerPortalView):
                     and not p.is_reversed
                     and (today - paid_date).days <= 7
                 ),
-                "collected_by_me": p.received_by_id == request.user.id,
-                "collected_by": (p.received_by.get_full_name() or p.received_by.email) if p.received_by else "Office",
+                "collected_by_me": p.collected_by_id == request.user.id,
+                "collected_by": _person_name(p.collected_by or p.received_by),
+                "collector_user_id": str(p.collected_by_id or p.received_by_id or ""),
+                "received_by": _person_name(p.received_by),
+                "is_cash": p.payment_method == Payment.Method.CASH,
             })
 
         valid = [row for row in rows if not row["is_reversed"]]
@@ -844,12 +891,21 @@ class DealerCollectionsView(DealerPortalView):
 
         by_person_list = []
         if can_see_all_collections:
-            by_person: dict[str, Decimal] = {}
+            by_person: dict[str, dict] = {}
             for row in valid:
-                by_person[row["collected_by"]] = by_person.get(row["collected_by"], Decimal("0.00")) + Decimal(row["amount"])
+                key = row["collector_user_id"] or row["collected_by"]
+                entry = by_person.setdefault(
+                    key,
+                    {"name": row["collected_by"], "user_id": row["collector_user_id"], "total": Decimal("0.00"), "cash": Decimal("0.00"), "count": 0},
+                )
+                amount = Decimal(row["amount"])
+                entry["total"] += amount
+                entry["count"] += 1
+                if row["is_cash"]:
+                    entry["cash"] += amount
             by_person_list = [
-                {"name": name, "total": str(amount)}
-                for name, amount in sorted(by_person.items(), key=lambda item: -item[1])
+                {**entry, "total": str(entry["total"]), "cash": str(entry["cash"])}
+                for entry in sorted(by_person.values(), key=lambda item: -item["total"])
             ]
 
         payload = {

@@ -540,6 +540,7 @@ def record_invoice_payment(
         reference=reference.strip(),
         notes=notes.strip(),
         received_by=actor,
+        collected_by=actor,
         paid_at=paid_at or timezone.now(),
     )
 
@@ -1014,6 +1015,7 @@ def record_payment_with_allocations(
     allocations: list[dict] | None = None,
     paid_at=None,
     notify: bool = True,
+    collected_by=None,
 ) -> Payment:
     if not organization.is_active:
         raise BillingDomainError("Organization is inactive.")
@@ -1049,6 +1051,7 @@ def record_payment_with_allocations(
         reference=reference.strip(),
         notes=notes.strip(),
         received_by=actor,
+        collected_by=collected_by or actor,
         paid_at=paid_at or timezone.now(),
     )
 

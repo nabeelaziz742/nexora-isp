@@ -398,6 +398,7 @@ export default function DealerEmployeesPage() {
             load={dealerPortalService.getTeamCash}
             receive={dealerPortalService.receiveEmployeeCash}
             receiverLabel="Cash received"
+            setOpening={dealerPortalService.setOpeningBalance}
           />
         </div>
       )}
@@ -427,6 +428,7 @@ export default function DealerEmployeesPage() {
                       )}
                     </p>
                     <p className="text-xs text-slate-500">
+                      {employee.account_number ? `${employee.account_number} · ` : ""}
                       {employee.email}{employee.phone ? ` · ${employee.phone}` : ""} · {enabledCount} rights
                     </p>
                   </div>

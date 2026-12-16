@@ -113,6 +113,8 @@ export default function DealerCustomersList({
   const [amount, setAmount] = useState("");
   const [months, setMonths] = useState(1);
   const [method, setMethod] = useState<DealerPaymentMethod>("CASH");
+  // Dealer only: which employee took the money ("" = the dealer himself).
+  const [collector, setCollector] = useState("");
   const [reference, setReference] = useState("");
   const [paidAtDate, setPaidAtDate] = useState("");
   const [saving, setSaving] = useState(false);
@@ -201,6 +203,7 @@ export default function DealerCustomersList({
     setMethod("CASH");
     setReference("");
     setPaidAtDate(todayStr);
+    setCollector("");
   }
 
   async function submit() {
@@ -214,6 +217,7 @@ export default function DealerCustomersList({
           payment_method: method,
           reference,
           ...(paidAtPayload ? { paid_at: paidAtPayload } : {}),
+          ...(collector ? { collected_by_employee: collector } : {}),
         });
         toast.success(
           `Received ${pkr(result.receipt.amount)} from ${action.row.customer_name}. Receipt ${result.receipt.payment_number}.`,
@@ -224,6 +228,7 @@ export default function DealerCustomersList({
           payment_method: method,
           reference,
           ...(paidAtPayload ? { paid_at: paidAtPayload } : {}),
+          ...(collector ? { collected_by_employee: collector } : {}),
         });
         toast.success(
           `${action.row.customer_name} recharged until ${new Date(`${result.new_expiry_date}T00:00:00`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}.`,
@@ -786,6 +791,18 @@ export default function DealerCustomersList({
                 {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
               </select>
             </label>
+            {fullAccess && employees.length > 0 && (
+              <label className="mt-3 block text-xs text-slate-400">
+                Collected by
+                <select value={collector} onChange={(e) => setCollector(e.target.value)} className={inputClass}>
+                  <option value="">Me ({me.name})</option>
+                  {employees.map((e) => <option key={e.id} value={e.id}>{e.full_name}</option>)}
+                </select>
+                {collector && method === "CASH" && (
+                  <span className="mt-1 block text-[11px] text-slate-500">This cash is added to their cash in hand.</span>
+                )}
+              </label>
+            )}
             {method !== "CASH" && (
               <label className="mt-3 block text-xs text-slate-400">
                 Transaction ID
