@@ -35,7 +35,7 @@ from customers.views import (
     InternetPackageListView,
     InternetPackageStatusToggleView,
 )
-from customers.dealer_cash import OfficeDealerCashView, OfficeEmployeeCashReceivedView
+from customers.dealer_cash import OfficeDealerCashReceivedView, OfficeDealerCashView, OfficeEmployeeCashReceivedView
 from customers.dealer_expenses import OfficeExpenseListView, OfficeExpenseReviewView
 from customers.dealer_portal import DealerJumpView, DealerPortalAccessView
 from customers.suspension_views import (
@@ -265,6 +265,11 @@ urlpatterns = [
         "dealers/<uuid:dealer_id>/employee-cash/",
         OfficeDealerCashView.as_view(),
         name="dealer-employee-cash",
+    ),
+    path(
+        "dealers/<uuid:dealer_id>/cash-received/",
+        OfficeDealerCashReceivedView.as_view(),
+        name="dealer-cash-received",
     ),
     path(
         "dealers/<uuid:dealer_id>/employees/<uuid:employee_id>/cash-received/",

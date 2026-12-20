@@ -507,7 +507,10 @@ class DealerSummaryView(DealerPortalView):
         else:
             from customers.dealer_cash import _team_response
 
-            data["team_cash_in_hand"] = _team_response(request.organization, dealer)["total_cash_in_hand"]
+            team = _team_response(request.organization, dealer)
+            data["team_cash_in_hand"] = team["total_cash_in_hand"]
+            # The header shows the dealer's own cash, not the team's.
+            data["dealer_cash_in_hand"] = team["dealer_cash_in_hand"]
         return Response(data)
 
 

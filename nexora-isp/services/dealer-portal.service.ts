@@ -234,8 +234,19 @@ export interface EmployeeCashRow {
   last_handover: DealerCashHandover | null;
 }
 
+export interface DealerRemittance {
+  id: string;
+  amount: string;
+  received_by: string;
+  notes: string;
+  created_at: string;
+}
+
 export interface EmployeeCashTeam {
   total_cash_in_hand: string;
+  // The dealer's own cash: collected himself + received from employees - handed to the ISP.
+  dealer_cash_in_hand?: string;
+  remittances?: DealerRemittance[];
   results: EmployeeCashRow[];
 }
 
@@ -295,8 +306,9 @@ export interface DealerSummary {
   commission_this_month?: string;
   payout?: DealerPayout;
   parent_dealer_name?: string | null;
-  // Dealer only: cash every employee holds right now.
+  // Dealer only: cash every employee holds right now, and the dealer's own cash.
   team_cash_in_hand?: string;
+  dealer_cash_in_hand?: string;
 }
 
 export interface DealerCustomerRow {
@@ -1093,6 +1105,14 @@ export const dealerPortalService = {
 
   getDealerEmployeeCash(dealerId: string) {
     return apiRequest<EmployeeCashTeam>(`/customers/dealers/${dealerId}/employee-cash/`);
+  },
+
+  // ISP office: cash the dealer handed over at the office.
+  officeReceiveDealerCash(dealerId: string, amount: string, notes = "") {
+    return apiRequest<EmployeeCashTeam & { remittance: DealerRemittance }>(
+      `/customers/dealers/${dealerId}/cash-received/`,
+      { method: "POST", body: { amount, notes } },
+    );
   },
 
   officeReceiveEmployeeCash(dealerId: string, employeeId: string, notes = "") {

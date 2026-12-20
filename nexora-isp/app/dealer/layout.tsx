@@ -174,7 +174,7 @@ export default function DealerLayout({ children }: { children: React.ReactNode }
           : summary.me;
         setMe(resolvedMe);
         setHeaderCash(
-          resolvedMe.is_dealer ? (summary.team_cash_in_hand ?? null) : (summary.me.cash_in_hand ?? null),
+          resolvedMe.is_dealer ? (summary.dealer_cash_in_hand ?? null) : (summary.me.cash_in_hand ?? null),
         );
         setReady(true);
       } catch {
@@ -194,7 +194,7 @@ export default function DealerLayout({ children }: { children: React.ReactNode }
     if (!ready || isDealerUser === undefined) return;
     let active = true;
     const request = isDealerUser
-      ? dealerPortalService.getTeamCash().then((res) => res.total_cash_in_hand)
+      ? dealerPortalService.getTeamCash().then((res) => res.dealer_cash_in_hand ?? null)
       : dealerPortalService.getMyCash().then((res) => res.cash_in_hand);
     request
       .then((value) => {
@@ -337,10 +337,10 @@ export default function DealerLayout({ children }: { children: React.ReactNode }
               {headerCash !== null && (
                 <Link
                   href="/dealer/accounts"
-                  title={me.is_dealer ? "Money your employees collected and have not settled yet" : "Money you collected and have not settled with your dealer"}
+                  title={me.is_dealer ? "Money you hold: collected yourself and received from employees, less what you gave the ISP" : "Money you collected and have not settled with your dealer"}
                   className="mr-1 flex h-9 items-center gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs text-emerald-300 hover:bg-emerald-500/20"
                 >
-                  <span className="hidden sm:inline">{me.is_dealer ? "With employees" : "To settle"}:</span>
+                  <span className="hidden sm:inline">{me.is_dealer ? "Cash in hand" : "To settle"}:</span>
                   <span className="font-semibold">Rs {Number(headerCash).toLocaleString("en-PK", { maximumFractionDigits: 0 })}</span>
                 </Link>
               )}

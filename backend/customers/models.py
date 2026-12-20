@@ -1615,6 +1615,55 @@ class DealerCashHandover(TenantScopedModel):
     def __str__(self):
         return f"{self.amount} from {self.employee_id} ({self.received_by_type})"
 
+class DealerCashRemittance(TenantScopedModel):
+    """Cash the dealer handed over to the ISP office.
+
+    Recorded by the office when it receives the money; it comes off the
+    dealer's own cash in hand. Never edited or deleted.
+    """
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+
+    dealer = models.ForeignKey(
+        Dealer,
+        on_delete=models.CASCADE,
+        related_name="cash_remittances",
+    )
+
+    amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+    )
+
+    received_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="dealer_remittances_received",
+    )
+
+    notes = models.CharField(
+        max_length=255,
+        blank=True,
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+    )
+
+    class Meta:
+        db_table = "customers_dealer_cash_remittance"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.amount} from dealer {self.dealer_id}"
+
+
 class DealerEmployeeExpense(TenantScopedModel):
     """Money a dealer's employee spent on the job (bike repair, food, ...).
 
