@@ -629,6 +629,9 @@ export interface DealerSmsLogRow {
   error_message: string;
   created_at: string;
   sent_at: string | null;
+  // Who sent it from the portal; "System" for automatic messages.
+  sent_by: string;
+  sent_by_id: string;
 }
 
 export interface DealerSmsOptionsResponse {
@@ -1045,7 +1048,12 @@ export const dealerPortalService = {
     );
   },
 
-  broadcastSms(payload: { audience: "ALL" | "DUE" | "EXPIRING"; template_id?: string | null; message?: string }) {
+  broadcastSms(payload: {
+    audience: "ALL" | "DUE" | "EXPIRING" | "SELECTED";
+    customer_ids?: string[];
+    template_id?: string | null;
+    message?: string;
+  }) {
     return apiRequest<{ queued: number; audience: string; gateway_connected: boolean; banner: string }>(
       "/dealer-portal/sms/broadcast/",
       { method: "POST", body: payload },

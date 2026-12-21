@@ -36,6 +36,8 @@ export default function DealerSmsLogPage() {
   const [templates, setTemplates] = useState<DealerSmsTemplate[]>([]);
   const [customers, setCustomers] = useState<DealerComplaintCustomerOption[]>([]);
   const [statusFilter, setStatusFilter] = useState("");
+  // Sender filter ("" = everyone, "System" = automatic messages).
+  const [senderFilter, setSenderFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -218,6 +220,19 @@ export default function DealerSmsLogPage() {
                 {chip.label}
               </button>
             ))}
+            {rows.length > 0 && (
+              <select
+                value={senderFilter}
+                onChange={(e) => setSenderFilter(e.target.value)}
+                aria-label="Sent by"
+                className="h-8 rounded-lg border border-[#1C2431] bg-[#0D1117] px-2 text-xs text-slate-300 focus:border-blue-500 focus:outline-none"
+              >
+                <option value="">Sent by: everyone</option>
+                {Array.from(new Set(rows.map((r) => r.sent_by || "System"))).map((name) => (
+                  <option key={name} value={name}>Sent by: {name}</option>
+                ))}
+              </select>
+            )}
           </div>
 
           {loading ? (
@@ -230,7 +245,9 @@ export default function DealerSmsLogPage() {
             </div>
           ) : (
             <ul className="divide-y divide-[#1C2431] rounded-xl border border-[#1C2431] bg-[#0D1117]">
-              {rows.map((row) => (
+              {rows
+                .filter((row) => !senderFilter || (row.sent_by || "System") === senderFilter)
+                .map((row) => (
                 <li key={row.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -243,6 +260,7 @@ export default function DealerSmsLogPage() {
                     <p className="mt-1 text-xs text-slate-300">{row.message}</p>
                     <p className="mt-0.5 text-[11px] text-slate-500">
                       {row.template_name} · {new Date(row.created_at).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
+                      {" · "}Sent by <span className="text-slate-300">{row.sent_by || "System"}</span>
                     </p>
                   </div>
                   {row.can_cancel && (
