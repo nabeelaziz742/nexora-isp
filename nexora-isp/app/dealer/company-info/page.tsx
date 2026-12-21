@@ -22,6 +22,11 @@ export default function DealerCompanyInfoPage() {
     address_line: "",
     city: "",
     area: "",
+    billing_mode: "AUTO" as "AUTO" | "DATEWISE",
+    receipt_header: "",
+    receipt_slug: "",
+    account_details: "",
+    show_receipt: true,
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -40,6 +45,11 @@ export default function DealerCompanyInfoPage() {
         address_line: res.address_line || "",
         city: res.city || "",
         area: res.area || "",
+        billing_mode: res.billing_mode || "AUTO",
+        receipt_header: res.receipt_header || "",
+        receipt_slug: res.receipt_slug || "",
+        account_details: res.account_details || "",
+        show_receipt: res.show_receipt ?? true,
       });
       setError("");
     } catch (err) {
@@ -62,7 +72,7 @@ export default function DealerCompanyInfoPage() {
     try {
       const updated = await dealerPortalService.updateCompanyInfo(form);
       setInfo(updated);
-      toast.success("Company contact details updated.");
+      toast.success("Company details updated.");
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Unable to save company info.");
     } finally {
@@ -169,6 +179,84 @@ export default function DealerCompanyInfoPage() {
                 onChange={(e) => setForm((f) => ({ ...f, area: e.target.value }))}
                 className={inputClass}
               />
+            </label>
+          </div>
+
+          <h2 className="mt-6 text-sm font-semibold text-slate-800 dark:text-white">Billing mode</h2>
+          <p className="text-xs text-slate-500">
+            For new customers. Existing customers keep their current billing.
+            {!info?.allow_billing_mode_change && !isFullDealerAccess(me) ? " Only your ISP can change this." : ""}
+          </p>
+          <div className="mt-2 space-y-2">
+            {[
+              { value: "AUTO" as const, label: "Auto bill every month", hint: "Each customer gets a monthly bill." },
+              {
+                value: "DATEWISE" as const,
+                label: "Datewise bill generation (renew customers only)",
+                hint: "Customers pay to renew; the connection runs until its expiry date.",
+              },
+            ].map((opt) => {
+              const modeLocked = !canEdit || (!info?.allow_billing_mode_change && !me.is_owner_impersonation);
+              return (
+                <label key={opt.value} className={`flex items-start gap-2 text-sm ${modeLocked ? "opacity-60" : ""}`}>
+                  <input
+                    type="radio"
+                    name="billing_mode"
+                    disabled={modeLocked}
+                    checked={form.billing_mode === opt.value}
+                    onChange={() => setForm((f) => ({ ...f, billing_mode: opt.value }))}
+                    className="mt-1"
+                  />
+                  <span>
+                    <span className="text-slate-700 dark:text-slate-200">{opt.label}</span>
+                    <span className="block text-xs text-slate-500">{opt.hint}</span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+
+          <h2 className="mt-6 text-sm font-semibold text-slate-800 dark:text-white">Bills and receipts</h2>
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">
+            <label className="text-xs text-slate-400">
+              Receipt header
+              <input
+                disabled={!canEdit}
+                value={form.receipt_header}
+                onChange={(e) => setForm((f) => ({ ...f, receipt_header: e.target.value }))}
+                placeholder="e.g. Trans World Home"
+                className={inputClass}
+              />
+            </label>
+            <label className="text-xs text-slate-400">
+              Receipt contact line
+              <input
+                disabled={!canEdit}
+                value={form.receipt_slug}
+                onChange={(e) => setForm((f) => ({ ...f, receipt_slug: e.target.value }))}
+                placeholder="e.g. 0314-6162828, 0304-9966062"
+                className={inputClass}
+              />
+            </label>
+            <label className="text-xs text-slate-400 sm:col-span-2">
+              Account details (printed on bills)
+              <textarea
+                disabled={!canEdit}
+                value={form.account_details}
+                onChange={(e) => setForm((f) => ({ ...f, account_details: e.target.value }))}
+                rows={3}
+                placeholder="e.g. JazzCash 0300-0000000 (Shahzad)"
+                className="mt-1 w-full rounded-lg border border-slate-300 dark:border-[#263142] bg-white dark:bg-[#070A0F] px-3 py-2 text-sm text-slate-800 dark:text-slate-200 focus:border-blue-500 focus:outline-none"
+              />
+            </label>
+            <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
+              <input
+                type="checkbox"
+                disabled={!canEdit}
+                checked={form.show_receipt}
+                onChange={(e) => setForm((f) => ({ ...f, show_receipt: e.target.checked }))}
+              />
+              Show a receipt to print after taking a payment
             </label>
           </div>
 

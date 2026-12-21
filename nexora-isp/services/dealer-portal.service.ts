@@ -329,6 +329,9 @@ export interface DealerCustomerRow {
   nearest_location?: string;
   package_name: string;
   monthly_price: string;
+  // Package price, and this connection's own fee when the dealer set one.
+  package_price?: string;
+  custom_fee?: string | null;
   status: string;
   customer_is_active: boolean;
   billing_mode: "MONTHLY" | "PREPAID";
@@ -652,6 +655,14 @@ export interface DealerCompanyInfo {
   city: string;
   area: string;
   status: string;
+  // AUTO: monthly bill. DATEWISE: renew (prepaid) customers. The ISP decides if the dealer may change it.
+  billing_mode: "AUTO" | "DATEWISE";
+  allow_billing_mode_change: boolean;
+  allow_custom_fee: boolean;
+  receipt_header: string;
+  receipt_slug: string;
+  account_details: string;
+  show_receipt: boolean;
   can_edit: boolean;
 }
 
@@ -911,6 +922,13 @@ export const dealerPortalService = {
     return apiRequest<{ cash_in_hand: string; history: DealerCashHandover[] }>("/dealer-portal/cash/");
   },
 
+  setCustomFee(serviceId: string, amount: string | null, reason = "") {
+    return apiRequest<{ service: DealerCustomerRow }>(`/dealer-portal/services/${serviceId}/fee/`, {
+      method: "POST",
+      body: { amount, reason },
+    });
+  },
+
   setOpeningBalance(employeeId: string, amount: string, notes = "") {
     return apiRequest<{ employee: EmployeeCashRow }>(`/dealer-portal/employees/${employeeId}/opening-balance/`, {
       method: "POST",
@@ -1077,7 +1095,21 @@ export const dealerPortalService = {
 
   updateCompanyInfo(
     payload: Partial<
-      Pick<DealerCompanyInfo, "company_name" | "phone" | "alternate_phone" | "email" | "address_line" | "city" | "area">
+      Pick<
+        DealerCompanyInfo,
+        | "company_name"
+        | "phone"
+        | "alternate_phone"
+        | "email"
+        | "address_line"
+        | "city"
+        | "area"
+        | "billing_mode"
+        | "receipt_header"
+        | "receipt_slug"
+        | "account_details"
+        | "show_receipt"
+      >
     >,
   ) {
     return apiRequest<DealerCompanyInfo>("/dealer-portal/company-info/", { method: "PATCH", body: payload });

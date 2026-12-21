@@ -306,7 +306,7 @@ class CustomerListSerializer(serializers.ModelSerializer):
         if service is None:
             return None
 
-        return service.internet_package.monthly_price
+        return service.effective_monthly_price
 
 
 class CustomerDetailSerializer(serializers.ModelSerializer):
@@ -551,6 +551,9 @@ class DealerSerializer(serializers.ModelSerializer):
             "commission_rate_percentage",
             "commission_type",
             "payout_slabs",
+            "billing_mode",
+            "allow_billing_mode_change",
+            "allow_custom_fee",
             "parent_dealer",
             "parent_dealer_name",
             "parent_dealer_code",

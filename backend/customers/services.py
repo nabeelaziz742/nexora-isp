@@ -628,6 +628,12 @@ def convert_inquiry_to_customer(
         billing_day=billing_day or inquiry.requested_billing_day or 1,
         due_day=due_day,
         bill_first_month=inquiry.bill_from_this_month,
+        # A dealer on datewise billing gets renew (prepaid) customers.
+        billing_cycle=(
+            BillingProfile.BillingCycle.PREPAID
+            if inquiry.dealer_id and inquiry.dealer.billing_mode == Dealer.BillingMode.DATEWISE
+            else BillingProfile.BillingCycle.MONTHLY
+        ),
         sms_enabled=sms_enabled,
         whatsapp_enabled=whatsapp_enabled,
         network_node_id=network_node_id,

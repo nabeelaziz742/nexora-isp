@@ -399,7 +399,9 @@ def _service_row(service: ServiceAccount, today: date) -> dict:
         "area": customer.area,
         "nearest_location": customer.nearest_location,
         "package_name": service.internet_package.name,
-        "monthly_price": str(service.internet_package.monthly_price),
+        "monthly_price": str(service.effective_monthly_price),
+        "package_price": str(service.internet_package.monthly_price),
+        "custom_fee": str(service.custom_monthly_price) if service.custom_monthly_price is not None else None,
         "status": service.status,
         "customer_is_active": customer.is_active,
         "billing_mode": "PREPAID" if is_prepaid else "MONTHLY",
@@ -773,6 +775,50 @@ class DealerRechargeView(DealerPortalView):
             },
             status=status.HTTP_201_CREATED,
         )
+
+
+class DealerCustomFeeSerializer(serializers.Serializer):
+    # Empty: back to the package price.
+    amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("1.00"), required=False, allow_null=True, default=None)
+    reason = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+
+
+class DealerCustomFeeView(DealerPortalView):
+    """Set a connection's own monthly fee, when the ISP allows this dealer to."""
+
+    required_rights = ("can_edit_customers",)
+
+    @transaction.atomic
+    def post(self, request, service_id):
+        if not (request.dealer.allow_custom_fee or is_owner_or_admin_impersonation(request)):
+            raise PermissionDenied("Your ISP has not allowed custom fees for your customers.")
+        service = _get_dealer_service(request, service_id)
+        service = ServiceAccount.objects.select_for_update().select_related("internet_package", "customer").get(pk=service.pk)
+        serializer = DealerCustomFeeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        amount = serializer.validated_data["amount"]
+        if amount is not None and amount == service.internet_package.monthly_price:
+            amount = None
+        previous = service.custom_monthly_price
+        if previous != amount:
+            service.custom_monthly_price = amount
+            service.save(update_fields=["custom_monthly_price", "updated_at"])
+            record_audit_log(
+                organization=request.organization,
+                actor=request.user,
+                action="DEALER_CUSTOM_FEE_SET",
+                resource_type="ServiceAccount",
+                resource_id=str(service.id),
+                metadata={
+                    "dealer_code": request.dealer.dealer_code,
+                    "service_number": service.service_number,
+                    "package_price": str(service.internet_package.monthly_price),
+                    "previous": str(previous) if previous is not None else None,
+                    "new": str(amount) if amount is not None else None,
+                    "reason": serializer.validated_data["reason"].strip(),
+                },
+            )
+        return Response({"service": _service_row(service, timezone.localdate())})
 
 
 class DealerPaymentReverseSerializer(serializers.Serializer):
@@ -1583,6 +1629,11 @@ class DealerCompanyInfoSerializer(serializers.Serializer):
     address_line = serializers.CharField(max_length=500, required=False)
     city = serializers.CharField(max_length=150, required=False)
     area = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    billing_mode = serializers.ChoiceField(choices=Dealer.BillingMode.choices, required=False)
+    receipt_header = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    receipt_slug = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    account_details = serializers.CharField(max_length=2000, required=False, allow_blank=True)
+    show_receipt = serializers.BooleanField(required=False)
 
     def validate_phone(self, value):
         cleaned = value.strip()
@@ -1615,6 +1666,13 @@ def _company_info_payload(dealer: Dealer, can_edit: bool) -> dict:
         "city": dealer.city,
         "area": dealer.area,
         "status": dealer.status,
+        "billing_mode": dealer.billing_mode,
+        "allow_billing_mode_change": dealer.allow_billing_mode_change,
+        "allow_custom_fee": dealer.allow_custom_fee,
+        "receipt_header": dealer.receipt_header,
+        "receipt_slug": dealer.receipt_slug,
+        "account_details": dealer.account_details,
+        "show_receipt": dealer.show_receipt,
         "can_edit": can_edit,
     }
 
@@ -1640,7 +1698,13 @@ class DealerCompanyInfoView(DealerPortalView):
         data = serializer.validated_data
         dealer = request.dealer
         changes = {}
-        for field in ("company_name", "phone", "alternate_phone", "email", "address_line", "city", "area"):
+        if "billing_mode" in data and data["billing_mode"] != dealer.billing_mode:
+            if not (dealer.allow_billing_mode_change or is_owner_or_admin_impersonation(request)):
+                raise PermissionDenied("Your ISP has not allowed you to change the billing mode.")
+        for field in (
+            "company_name", "phone", "alternate_phone", "email", "address_line", "city", "area",
+            "billing_mode", "receipt_header", "receipt_slug", "account_details", "show_receipt",
+        ):
             if field in data:
                 new_val = data[field].strip() if isinstance(data[field], str) else data[field]
                 old_val = getattr(dealer, field)

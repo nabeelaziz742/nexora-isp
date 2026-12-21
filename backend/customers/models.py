@@ -270,6 +270,28 @@ class Dealer(TenantScopedModel):
         blank=True,
     )
 
+    class BillingMode(models.TextChoices):
+        # Every customer gets a monthly bill (on the billing day, the 1st by default).
+        AUTO = "AUTO", "Auto bill every month"
+        # Customers renew: they pay for a month at a time and run until expiry (prepaid).
+        DATEWISE = "DATEWISE", "Datewise (renew customers)"
+
+    # Applies to the dealer's new customers. Only the ISP decides whether the
+    # dealer may change it, and whether the dealer may set a customer's own fee.
+    billing_mode = models.CharField(
+        max_length=20,
+        choices=BillingMode.choices,
+        default=BillingMode.AUTO,
+    )
+    allow_billing_mode_change = models.BooleanField(default=False)
+    allow_custom_fee = models.BooleanField(default=False)
+
+    # Printed on the dealer's bills and receipts.
+    receipt_header = models.CharField(max_length=150, blank=True, default="")
+    receipt_slug = models.CharField(max_length=255, blank=True, default="")
+    account_details = models.TextField(blank=True, default="")
+    show_receipt = models.BooleanField(default=True)
+
     # Login for the dealer portal; null until the ISP creates one.
     portal_membership = models.OneToOneField(
         "tenancy.OrganizationMembership",
@@ -574,6 +596,15 @@ class ServiceAccount(TenantScopedModel):
         blank=True,
     )
 
+    # This connection's own monthly fee, when it differs from the package price.
+    # Used for bills and recharges from the next one on; empty means the package price.
+    custom_monthly_price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
+
     created_at = models.DateTimeField(
         auto_now_add=True,
     )
@@ -613,6 +644,13 @@ class ServiceAccount(TenantScopedModel):
             f"{self.service_number} - "
             f"{self.customer.full_name}"
         )
+
+    @property
+    def effective_monthly_price(self):
+        """What this connection is billed per month."""
+        if self.custom_monthly_price is not None:
+            return self.custom_monthly_price
+        return self.internet_package.monthly_price
 
 
 class BillingProfile(TenantScopedModel):

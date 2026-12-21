@@ -307,7 +307,7 @@ def generate_service_invoice(
         amount=(
             amount_override
             if amount_override is not None
-            else service_account.internet_package.monthly_price
+            else service_account.effective_monthly_price
         ),
         error_message="Internet package monthly price must be greater than zero.",
     )

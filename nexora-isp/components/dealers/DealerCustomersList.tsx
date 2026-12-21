@@ -29,8 +29,10 @@ import {
   type DealerAssignOption,
   type DealerCustomerEditPayload,
   type DealerCustomerLedger,
+  type DealerCompanyInfo,
   type DealerCustomerRow,
   type DealerPaymentMethod,
+  type DealerReceipt,
   type DealerSmsTemplate,
 } from "@/services/dealer-portal.service";
 
@@ -163,6 +165,13 @@ export default function DealerCustomersList({
   const [deactivating, setDeactivating] = useState(false);
   const [reactivatingId, setReactivatingId] = useState<string | null>(null);
 
+  // Receipt settings and what the ISP allows this dealer (custom fee).
+  const [company, setCompany] = useState<DealerCompanyInfo | null>(null);
+  const [feeRow, setFeeRow] = useState<DealerCustomerRow | null>(null);
+  const [feeAmount, setFeeAmount] = useState("");
+  const [feeReason, setFeeReason] = useState("");
+  const [feeSaving, setFeeSaving] = useState(false);
+
   // SMS to one customer, or to the ticked ones
   const [smsTarget, setSmsTarget] = useState<{ kind: "one"; row: DealerCustomerRow } | { kind: "selected" } | null>(null);
   const [smsTemplates, setSmsTemplates] = useState<DealerSmsTemplate[] | null>(null);
@@ -208,6 +217,15 @@ export default function DealerCustomersList({
   }, [search, show, loadRows]);
 
   useEffect(() => {
+    dealerPortalService
+      .getCompanyInfo()
+      .then(setCompany)
+      .catch(() => setCompany(null));
+  }, []);
+
+  const canSetFee = canEdit && Boolean(company?.allow_custom_fee || me.is_owner_impersonation);
+
+  useEffect(() => {
     if (!canAssign) return;
     dealerPortalService
       .getAssignOptions()
@@ -240,8 +258,12 @@ export default function DealerCustomersList({
           ...(paidAtPayload ? { paid_at: paidAtPayload } : {}),
           ...(collector ? { collected_by_employee: collector } : {}),
         });
+        const paidRow = action.row;
         toast.success(
-          `Received ${pkr(result.receipt.amount)} from ${action.row.customer_name}. Receipt ${result.receipt.payment_number}.`,
+          `Received ${pkr(result.receipt.amount)} from ${paidRow.customer_name}. Receipt ${result.receipt.payment_number}.`,
+          company?.show_receipt ?? true
+            ? { action: { label: "Print receipt", onClick: () => printReceipt(result.receipt, paidRow) }, duration: 10000 }
+            : undefined,
         );
       } else {
         const result = await dealerPortalService.recharge(action.row.service_id, {
@@ -401,6 +423,56 @@ export default function DealerCustomersList({
     }
   }
 
+  function receiptHeaderHtml() {
+    const title = escapeHtml(company?.receipt_header || company?.company_name || me.name);
+    const slug = company?.receipt_slug ? `<p>${escapeHtml(company.receipt_slug)}</p>` : "";
+    return `<h1>${title}</h1>${slug}`;
+  }
+
+  function receiptFooterHtml() {
+    return company?.account_details
+      ? `<p style="margin-top:12px;white-space:pre-line"><b>Pay to:</b> ${escapeHtml(company.account_details)}</p>`
+      : "";
+  }
+
+  function printReceipt(receipt: DealerReceipt, row: DealerCustomerRow) {
+    const win = window.open("", "_blank", "width=420,height=600");
+    if (!win) {
+      toast.error("Allow pop-ups to print the receipt.");
+      return;
+    }
+    const when = receipt.paid_at ? new Date(receipt.paid_at).toLocaleString("en-GB") : new Date().toLocaleString("en-GB");
+    win.document.write(`<!doctype html><html><head><title>Receipt ${escapeHtml(receipt.payment_number)}</title>
+      <style>body{font-family:Arial,sans-serif;margin:16px;color:#111;font-size:13px}h1{font-size:16px;margin:0 0 4px}
+      p{margin:3px 0}.amt{font-size:18px;font-weight:bold;margin:10px 0}</style></head><body>
+      ${receiptHeaderHtml()}<hr/>
+      <p><b>Receipt:</b> ${escapeHtml(receipt.payment_number)}</p>
+      <p><b>Date:</b> ${escapeHtml(when)}</p>
+      <p><b>Customer:</b> ${escapeHtml(row.customer_name)} (${escapeHtml(row.user_id || row.customer_number)})</p>
+      <p><b>Package:</b> ${escapeHtml(row.package_name)}</p>
+      <p class="amt">Received: ${escapeHtml(pkr(receipt.amount))}</p>
+      <p><b>Paid by:</b> ${escapeHtml(receipt.payment_method)}</p>
+      ${receiptFooterHtml()}</body></html>`);
+    win.document.close();
+    win.focus();
+    win.print();
+  }
+
+  async function saveFee() {
+    if (!feeRow) return;
+    setFeeSaving(true);
+    try {
+      await dealerPortalService.setCustomFee(feeRow.service_id, feeAmount.trim() ? feeAmount.trim() : null, feeReason);
+      toast.success(`Monthly fee for ${feeRow.customer_name} saved. It applies from the next bill.`);
+      setFeeRow(null);
+      void loadRows(search.trim(), show, currentPage);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Unable to save the fee.");
+    } finally {
+      setFeeSaving(false);
+    }
+  }
+
   function printLedger() {
     if (!ledgerRow || !ledgerData) return;
     const win = window.open("", "_blank", "width=800,height=900");
@@ -423,12 +495,12 @@ export default function DealerCustomersList({
       <style>body{font-family:Arial,sans-serif;margin:24px;color:#111}h1{font-size:18px;margin:0}
       p{margin:4px 0;font-size:13px}table{width:100%;border-collapse:collapse;margin-top:16px;font-size:12px}
       th,td{border:1px solid #ccc;padding:6px}th{background:#f2f2f2;text-align:left}.total{font-size:16px;font-weight:bold;margin-top:12px}</style>
-      </head><body><h1>${escapeHtml(me.name)}</h1>
+      </head><body>${receiptHeaderHtml()}
       <p><b>Customer:</b> ${name} &middot; ${escapeHtml(ledgerRow.customer_number)} &middot; ${escapeHtml(ledgerRow.phone)}</p>
       <p><b>Package:</b> ${escapeHtml(ledgerRow.package_name)} &middot; <b>Printed:</b> ${escapeHtml(new Date().toLocaleDateString("en-GB"))}</p>
       <table><thead><tr><th>Date</th><th>Type</th><th>Details</th><th>Bill</th><th>Paid</th><th>Balance</th></tr></thead>
       <tbody>${rowsHtml}</tbody></table>
-      <p class="total">Amount due: ${escapeHtml(pkr(ledgerData.current_balance))}</p></body></html>`);
+      <p class="total">Amount due: ${escapeHtml(pkr(ledgerData.current_balance))}</p>${receiptFooterHtml()}</body></html>`);
     win.document.close();
     win.focus();
     win.print();
@@ -645,7 +717,8 @@ export default function DealerCustomersList({
                       <td className="px-3 py-3 text-slate-300">
                         <div>{row.package_name}</div>
                         <div className="text-[11px] text-slate-500">
-                          {row.billing_mode === "PREPAID" ? "Prepaid" : "Monthly"}
+                          {row.billing_mode === "PREPAID" ? "Prepaid" : "Monthly"} · {pkr(row.monthly_price)}
+                          {row.custom_fee ? " (own fee)" : ""}
                         </div>
                       </td>
                       <td className="whitespace-nowrap px-3 py-3">
@@ -700,6 +773,19 @@ export default function DealerCustomersList({
                               className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#263142] px-2 text-xs text-slate-200 hover:bg-[#121821]"
                             >
                               <MessageSquare className="h-3.5 w-3.5" /> SMS
+                            </button>
+                          )}
+                          {canSetFee && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFeeRow(row);
+                                setFeeAmount(row.custom_fee ? String(Number(row.custom_fee)) : "");
+                                setFeeReason("");
+                              }}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#263142] px-2 text-xs text-slate-200 hover:bg-[#121821]"
+                            >
+                              <Wallet className="h-3.5 w-3.5" /> Fee
                             </button>
                           )}
                           {canEdit && (
@@ -835,6 +921,18 @@ export default function DealerCustomersList({
                         className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#263142] px-3 text-xs font-medium text-slate-200 hover:bg-[#121821]"
                       >
                         <MessageSquare className="h-3.5 w-3.5" /> SMS
+                      </button>
+                    )}
+                    {canSetFee && (
+                      <button
+                        onClick={() => {
+                          setFeeRow(row);
+                          setFeeAmount(row.custom_fee ? String(Number(row.custom_fee)) : "");
+                          setFeeReason("");
+                        }}
+                        className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#263142] px-3 text-xs font-medium text-slate-200 hover:bg-[#121821]"
+                      >
+                        <Wallet className="h-3.5 w-3.5" /> Fee
                       </button>
                     )}
                     {canEdit && (
@@ -1149,6 +1247,52 @@ export default function DealerCustomersList({
                 </table>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {feeRow && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center" onClick={() => !feeSaving && setFeeRow(null)}>
+          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-t-2xl border border-[#263142] bg-[#0D1117] p-5 sm:rounded-2xl">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-white">Monthly fee</h2>
+              <button type="button" onClick={() => setFeeRow(null)} className="text-slate-400 hover:text-white" aria-label="Close">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mt-1 text-sm text-slate-400">
+              {feeRow.customer_name} · {feeRow.package_name} (package price {pkr(feeRow.package_price ?? feeRow.monthly_price)})
+            </p>
+            <label className="mt-4 block text-xs text-slate-400">
+              Own monthly fee (PKR)
+              <input
+                type="number"
+                min="1"
+                inputMode="numeric"
+                value={feeAmount}
+                onChange={(e) => setFeeAmount(e.target.value)}
+                placeholder="Leave empty for the package price"
+                className={inputClass}
+              />
+            </label>
+            <label className="mt-3 block text-xs text-slate-400">
+              Reason
+              <input value={feeReason} onChange={(e) => setFeeReason(e.target.value)} placeholder="Optional" className={inputClass} />
+            </label>
+            <p className="mt-2 text-[11px] text-slate-500">Applies from the next bill or recharge. Bills already made do not change.</p>
+            <div className="mt-5 flex gap-2">
+              <button type="button" onClick={() => setFeeRow(null)} disabled={feeSaving} className="h-9 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void saveFee()}
+                disabled={feeSaving}
+                className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+              >
+                {feeSaving && <Loader2 className="h-4 w-4 animate-spin" />} Save
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -517,7 +517,7 @@ def get_customer_master_report(
             "city": srv.customer.city or "-",
             "package_name": srv.internet_package.name,
             "speed_mbps": f"{srv.internet_package.download_speed_mbps} / {srv.internet_package.upload_speed_mbps}",
-            "monthly_price": str(_normalize_decimal(srv.internet_package.monthly_price)),
+            "monthly_price": str(_normalize_decimal(srv.effective_monthly_price)),
             "status": srv.status,
             "dealer_name": srv.customer.dealer.name if srv.customer.dealer else "Direct",
             "ip_address": net.ip_address if net and net.ip_address else "-",

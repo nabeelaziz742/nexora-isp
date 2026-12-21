@@ -37,7 +37,7 @@ def _render_sms_body(template_body: str, service: ServiceAccount, outstanding: D
         "{name}": customer.full_name,
         "{phone}": customer.phone or "",
         "{package}": service.internet_package.name if service.internet_package_id else "",
-        "{amount}": str(service.internet_package.monthly_price) if service.internet_package_id else "",
+        "{amount}": str(service.effective_monthly_price) if service.internet_package_id else "",
         "{expiry}": service.expiry_date.isoformat() if service.expiry_date else "",
         "{due}": str(outstanding) if outstanding is not None else "",
     }
