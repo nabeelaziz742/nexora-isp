@@ -327,6 +327,11 @@ def activate_customer_service(
     if due_day < 1 or due_day > 28:
         raise CustomerActivationError("Due day must be between 1 and 28.")
 
+    # The monthly run cannot make a bill whose due date is before its issue
+    # date, so such a connection would silently never be billed.
+    if billing_cycle != BillingProfile.BillingCycle.PREPAID and due_day < billing_day:
+        raise CustomerActivationError("Due day cannot be before the billing day.")
+
     if billing_cycle not in BillingProfile.BillingCycle.values:
         raise CustomerActivationError("Invalid billing mode.")
 
@@ -603,6 +608,7 @@ def convert_inquiry_to_customer(
     first_name = name_parts[0]
     last_name = name_parts[1] if len(name_parts) > 1 else ""
 
+    resolved_billing_day = billing_day or inquiry.requested_billing_day or 1
     pkg_id = internet_package_id or (inquiry.preferred_package_id if inquiry.preferred_package else None)
     if not pkg_id:
         raise InquiryDomainError("An internet package must be selected for conversion.")
@@ -625,8 +631,9 @@ def convert_inquiry_to_customer(
         cnic=inquiry.cnic,
         nearest_location=inquiry.nearest_location,
         # The office's choice wins; otherwise the day the dealer asked for.
-        billing_day=billing_day or inquiry.requested_billing_day or 1,
-        due_day=due_day,
+        billing_day=resolved_billing_day,
+        # A bill is due on or after the day it is made: a week later by default.
+        due_day=due_day if due_day >= resolved_billing_day else min(resolved_billing_day + 7, 28),
         bill_first_month=inquiry.bill_from_this_month,
         # A dealer on datewise billing gets renew (prepaid) customers.
         billing_cycle=(

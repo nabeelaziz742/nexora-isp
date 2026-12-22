@@ -517,6 +517,7 @@ def validate_import_rows(*, organization, rows: list[dict], dealer: Dealer | Non
             errors.append("billing_mode must be MONTHLY or PREPAID.")
 
         billing_day, due_day = 1, 10
+        due_given = bool(values["due_day"])
         for key, default in (("billing_day", 1), ("due_day", 10)):
             if values[key]:
                 try:
@@ -532,6 +533,13 @@ def validate_import_rows(*, organization, rows: list[dict], dealer: Dealer | Non
                 billing_day = number
             else:
                 due_day = number
+
+        # A bill cannot fall due before the day it is made.
+        if due_day < billing_day and billing_mode != BillingProfile.BillingCycle.PREPAID:
+            if due_given:
+                errors.append("due_day cannot be before billing_day.")
+            else:
+                due_day = min(billing_day + 7, 28)
 
         expiry_date = None
         if values["expiry_date"]:
