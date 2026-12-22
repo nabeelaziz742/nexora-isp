@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { HandCoins, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -22,12 +23,15 @@ export default function EmployeeCashList({
   receive,
   receiverLabel,
   setOpening,
+  khataHref,
 }: {
   load: () => Promise<EmployeeCashTeam>;
   receive: (employeeId: string) => Promise<CashReceivedResult>;
   receiverLabel: string;
   // Dealer only: enter cash an employee already held before Nexora.
   setOpening?: (employeeId: string, amount: string) => Promise<unknown>;
+  // Dealer portal: link each name to the employee's khata page.
+  khataHref?: (employeeId: string) => string;
 }) {
   const [team, setTeam] = useState<EmployeeCashTeam | null>(null);
   const [error, setError] = useState("");
@@ -106,7 +110,13 @@ export default function EmployeeCashList({
             <li key={row.employee_id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-slate-200">
-                  {row.name}
+                  {khataHref ? (
+                    <Link href={khataHref(row.employee_id)} className="hover:text-blue-400 hover:underline">
+                      {row.name}
+                    </Link>
+                  ) : (
+                    row.name
+                  )}
                   {!row.is_active && <span className="ml-2 text-[11px] text-slate-500">(login off)</span>}
                 </p>
                 <p className="text-xs text-slate-500">

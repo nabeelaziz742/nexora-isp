@@ -242,6 +242,35 @@ export interface DealerRemittance {
   created_at: string;
 }
 
+export interface EmployeeKhataEntry {
+  at: string;
+  kind: "OPENING" | "COLLECTION" | "HANDOVER" | "EXPENSE";
+  label: string;
+  reference: string;
+  amount_in: string;
+  amount_out: string;
+  original_amount: string;
+  is_reversed: boolean;
+  running_balance: string;
+}
+
+export interface EmployeeKhata {
+  employee: {
+    id: string;
+    name: string;
+    email: string;
+    phone: string;
+    account_number: string;
+    is_active: boolean;
+    created_at: string;
+    last_login: string | null;
+  };
+  total_in: string;
+  total_out: string;
+  balance: string;
+  entries: EmployeeKhataEntry[];
+}
+
 export interface EmployeeCashTeam {
   total_cash_in_hand: string;
   // The dealer's own cash: collected himself + received from employees - handed to the ISP.
@@ -927,6 +956,10 @@ export const dealerPortalService = {
       method: "POST",
       body: { amount, reason },
     });
+  },
+
+  getEmployeeKhata(employeeId: string) {
+    return apiRequest<EmployeeKhata>(`/dealer-portal/employees/${employeeId}/khata/`);
   },
 
   setOpeningBalance(employeeId: string, amount: string, notes = "") {

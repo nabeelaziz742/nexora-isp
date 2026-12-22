@@ -7,6 +7,7 @@ from customers.dealer_accounts import (
     DealerJournalVoidView,
 )
 from customers.dealer_cash import DealerCashView, DealerEmployeeCashReceivedView, DealerEmployeeOpeningBalanceView
+from customers.dealer_khata import DealerEmployeeKhataView
 from customers.dealer_customers import (
     DealerCustomerAssignOptionsView,
     DealerCustomerAssignView,
@@ -112,6 +113,11 @@ urlpatterns = [
         "employees/<uuid:employee_id>/opening-balance/",
         DealerEmployeeOpeningBalanceView.as_view(),
         name="dealer-portal-employee-opening-balance",
+    ),
+    path(
+        "employees/<uuid:employee_id>/khata/",
+        DealerEmployeeKhataView.as_view(),
+        name="dealer-portal-employee-khata",
     ),
     path("cash/", DealerCashView.as_view(), name="dealer-portal-cash"),
     path("accounts/", DealerAccountsView.as_view(), name="dealer-portal-accounts"),

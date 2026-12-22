@@ -336,7 +336,7 @@ export default function DealerLayout({ children }: { children: React.ReactNode }
             <div className="flex items-center gap-1">
               {headerCash !== null && (
                 <Link
-                  href="/dealer/accounts"
+                  href={me.is_dealer || !me.employee_id ? "/dealer/accounts" : `/dealer/employees/${me.employee_id}`}
                   title={me.is_dealer ? "Money you hold: collected yourself and received from employees, less what you gave the ISP" : "Money you collected and have not settled with your dealer"}
                   className="mr-1 flex h-9 items-center gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs text-emerald-300 hover:bg-emerald-500/20"
                 >
