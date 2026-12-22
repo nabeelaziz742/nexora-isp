@@ -104,7 +104,14 @@ class CommunicationProviderViewSet(CommunicationBaseViewSet):
                 connected = True
                 message = "Email provider connection is healthy."
             else:
-                raise ValueError("SMS provider is not configured.")
+                from communications.providers.sms import SMSProvider
+
+                result = SMSProvider().health_check(provider=provider)
+                if not result.get("success"):
+                    raise ValueError(result.get("message") or "SMS provider is not configured.")
+                connected = True
+                message = result["message"]
+                health = {"devices": result.get("devices")}
         except Exception as exc:
             logger.warning("Communication provider %s health check failed: %s", provider.id, exc)
             message = str(exc)

@@ -497,9 +497,46 @@ export default function CommunicationProvidersPage() {
               )}
 
               {form.provider_type === "SMS" && (
-                <p className="text-xs text-amber-400">
-                  SMS sending is not available yet. The provider can be saved but will not send messages.
-                </p>
+                <>
+                  <p className="text-xs text-[#94A3B8]">
+                    SMS goes out from an Android phone with a SIM through textbee.dev. Install the textbee app on the
+                    phone, then copy the API key (and device ID) from your textbee dashboard. Save, then Test Connection.
+                  </p>
+                  <label className="block">
+                    <span className="mb-1 block text-xs text-[#94A3B8]">
+                      textbee API Key *{" "}
+                      {editingProvider?.has_access_token && (
+                        <span className="text-green-400">(saved, leave blank to keep)</span>
+                      )}
+                    </span>
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      value={form.access_token}
+                      onChange={(e) => updateForm("access_token", e.target.value)}
+                      placeholder="From textbee.dev dashboard"
+                      className="w-full border border-[#202938] bg-[#080B10] px-3 py-2 font-mono text-sm text-white outline-none focus:border-cyan-500"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-xs text-[#94A3B8]">Device ID (optional)</span>
+                    <input
+                      value={form.phone_number_id}
+                      onChange={(e) => updateForm("phone_number_id", e.target.value)}
+                      placeholder="Leave empty to use your default phone"
+                      className="w-full border border-[#202938] bg-[#080B10] px-3 py-2 font-mono text-sm text-white outline-none focus:border-cyan-500"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-xs text-[#94A3B8]">API URL (optional)</span>
+                    <input
+                      value={form.api_url}
+                      onChange={(e) => updateForm("api_url", e.target.value)}
+                      placeholder="https://api.textbee.dev"
+                      className="w-full border border-[#202938] bg-[#080B10] px-3 py-2 font-mono text-sm text-white outline-none focus:border-cyan-500"
+                    />
+                  </label>
+                </>
               )}
 
               <label className="block">
