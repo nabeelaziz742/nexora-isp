@@ -24,3 +24,10 @@ staticfiles/
 # OS
 .DS_Store
 Thumbs.db
+
+# Database backups and local preview data: never commit customer data
+*.dump
+*.sql
+*.sql.gz
+backups/
+local_preview.sqlite3
