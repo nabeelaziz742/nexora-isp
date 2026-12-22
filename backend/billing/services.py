@@ -307,7 +307,7 @@ def generate_service_invoice(
         amount=(
             amount_override
             if amount_override is not None
-            else service_account.internet_package.monthly_price
+            else service_account.effective_monthly_price
         ),
         error_message="Internet package monthly price must be greater than zero.",
     )
@@ -402,6 +402,11 @@ def generate_monthly_invoices(
         .filter(
             Q(service_account__activated_at__isnull=True)
             | Q(service_account__activated_at__date__lte=billing_period_end)
+        )
+        # Connections whose first bill was moved to a later month.
+        .filter(
+            Q(first_bill_month__isnull=True)
+            | Q(first_bill_month__lte=billing_period_start)
         )
         .select_related("service_account", "service_account__internet_package")
         .order_by("service_account__service_number")
@@ -540,6 +545,7 @@ def record_invoice_payment(
         reference=reference.strip(),
         notes=notes.strip(),
         received_by=actor,
+        collected_by=actor,
         paid_at=paid_at or timezone.now(),
     )
 
@@ -1014,6 +1020,7 @@ def record_payment_with_allocations(
     allocations: list[dict] | None = None,
     paid_at=None,
     notify: bool = True,
+    collected_by=None,
 ) -> Payment:
     if not organization.is_active:
         raise BillingDomainError("Organization is inactive.")
@@ -1049,6 +1056,7 @@ def record_payment_with_allocations(
         reference=reference.strip(),
         notes=notes.strip(),
         received_by=actor,
+        collected_by=collected_by or actor,
         paid_at=paid_at or timezone.now(),
     )
 

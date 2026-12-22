@@ -35,6 +35,10 @@ export interface DealerItem {
   commission_rate_percentage: string | number;
   commission_type: CommissionType;
   payout_slabs: PayoutSlab[];
+  // New customers: AUTO = monthly bill, DATEWISE = renew (prepaid). The ISP decides what the dealer may change.
+  billing_mode?: "AUTO" | "DATEWISE";
+  allow_billing_mode_change?: boolean;
+  allow_custom_fee?: boolean;
   parent_dealer: string | null;
   parent_dealer_name: string | null;
   parent_dealer_code: string | null;
@@ -63,6 +67,9 @@ export interface DealerCreatePayload {
   commission_rate_percentage?: number | string;
   commission_type?: CommissionType;
   payout_slabs?: { min_active_users: number; monthly_amount: string | number }[];
+  billing_mode?: "AUTO" | "DATEWISE";
+  allow_billing_mode_change?: boolean;
+  allow_custom_fee?: boolean;
   parent_dealer?: string | null;
   // New dealers only: create their portal login in the same step; the password is emailed to them (WhatsApp too when connected).
   portal_email?: string;

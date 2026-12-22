@@ -219,6 +219,7 @@ export interface DealerMe {
   right_groups?: DealerRightGroup[];
   // Employees only: cash collected and not yet handed over.
   cash_in_hand?: string;
+  account_number?: string;
   last_cash_handover?: DealerCashHandover | null;
 }
 
@@ -226,13 +227,55 @@ export interface EmployeeCashRow {
   employee_id: string;
   name: string;
   phone: string;
+  account_number: string;
+  opening_balance: string;
   is_active: boolean;
   cash_in_hand: string;
   last_handover: DealerCashHandover | null;
 }
 
+export interface DealerRemittance {
+  id: string;
+  amount: string;
+  received_by: string;
+  notes: string;
+  created_at: string;
+}
+
+export interface EmployeeKhataEntry {
+  at: string;
+  kind: "OPENING" | "COLLECTION" | "HANDOVER" | "EXPENSE";
+  label: string;
+  reference: string;
+  amount_in: string;
+  amount_out: string;
+  original_amount: string;
+  is_reversed: boolean;
+  running_balance: string;
+}
+
+export interface EmployeeKhata {
+  employee: {
+    id: string;
+    name: string;
+    email: string;
+    phone: string;
+    account_number: string;
+    is_active: boolean;
+    created_at: string;
+    last_login: string | null;
+  };
+  total_in: string;
+  total_out: string;
+  balance: string;
+  entries: EmployeeKhataEntry[];
+}
+
 export interface EmployeeCashTeam {
   total_cash_in_hand: string;
+  // The dealer's own cash: collected himself + received from employees - handed to the ISP.
+  dealer_cash_in_hand?: string;
+  remittances?: DealerRemittance[];
   results: EmployeeCashRow[];
 }
 
@@ -292,6 +335,9 @@ export interface DealerSummary {
   commission_this_month?: string;
   payout?: DealerPayout;
   parent_dealer_name?: string | null;
+  // Dealer only: cash every employee holds right now, and the dealer's own cash.
+  team_cash_in_hand?: string;
+  dealer_cash_in_hand?: string;
 }
 
 export interface DealerCustomerRow {
@@ -309,8 +355,12 @@ export interface DealerCustomerRow {
   address_line: string;
   city: string;
   area: string;
+  nearest_location?: string;
   package_name: string;
   monthly_price: string;
+  // Package price, and this connection's own fee when the dealer set one.
+  package_price?: string;
+  custom_fee?: string | null;
   status: string;
   customer_is_active: boolean;
   billing_mode: "MONTHLY" | "PREPAID";
@@ -330,6 +380,7 @@ export interface DealerCustomerEditPayload {
   cnic?: string;
   address_line: string;
   area?: string;
+  nearest_location?: string;
 }
 
 export interface DealerCustomerLedgerEntry {
@@ -387,6 +438,17 @@ export interface DealerCollectionRow {
   can_reverse?: boolean;
   collected_by_me: boolean;
   collected_by: string;
+  collector_user_id: string;
+  received_by: string;
+  is_cash: boolean;
+}
+
+export interface DealerCollectorTotal {
+  name: string;
+  user_id: string;
+  total: string;
+  cash: string;
+  count: number;
 }
 
 export interface DealerCollections {
@@ -395,7 +457,7 @@ export interface DealerCollections {
   collected_by_me: string;
   can_view_all_collections?: boolean;
   commission?: string;
-  by_person: { name: string; total: string }[];
+  by_person: DealerCollectorTotal[];
   results: DealerCollectionRow[];
 }
 
@@ -406,6 +468,7 @@ export interface DealerEmployee {
   full_name: string;
   email: string;
   phone: string;
+  account_number?: string;
   is_active: boolean;
   rights: DealerRights;
   created_at: string;
@@ -435,6 +498,9 @@ export interface DealerRequestRow {
   full_name: string;
   phone: string;
   area: string;
+  nearest_location?: string;
+  billing_day?: number | null;
+  bill_this_month?: boolean;
   package_name: string;
   assigned_employee_id?: string | null;
   assigned_employee_name?: string;
@@ -448,10 +514,16 @@ export interface DealerRequestPayload {
   customer_number: string;
   phone: string;
   alternate_phone?: string;
+  email?: string;
   cnic?: string;
   address_line: string;
   city: string;
   area?: string;
+  nearest_location?: string;
+  // Day of the month the bill is made (1-28); null lets the office choose.
+  billing_day?: number | null;
+  // true: bill from this month. false: first bill next month.
+  bill_this_month?: boolean;
   preferred_package?: string | null;
   assigned_employee?: string | null;
   notes?: string;
@@ -495,6 +567,19 @@ export interface DealerComplaintRow {
   created_at: string;
   resolved_at: string | null;
   closed_at: string | null;
+  // Items fitted while fixing it, paid now or with the next bill.
+  charges?: DealerComplaintCharge[];
+}
+
+export interface DealerComplaintCharge {
+  id: string;
+  description: string;
+  quantity: number;
+  amount: string;
+  settle_mode: "CASH_NOW" | "NEXT_BILL";
+  settle_mode_label: string;
+  invoice_number?: string;
+  payment_number?: string;
 }
 
 export interface DealerComplaintCustomerOption {
@@ -589,6 +674,9 @@ export interface DealerSmsLogRow {
   error_message: string;
   created_at: string;
   sent_at: string | null;
+  // Who sent it from the portal; "System" for automatic messages.
+  sent_by: string;
+  sent_by_id: string;
 }
 
 export interface DealerSmsOptionsResponse {
@@ -609,6 +697,14 @@ export interface DealerCompanyInfo {
   city: string;
   area: string;
   status: string;
+  // AUTO: monthly bill. DATEWISE: renew (prepaid) customers. The ISP decides if the dealer may change it.
+  billing_mode: "AUTO" | "DATEWISE";
+  allow_billing_mode_change: boolean;
+  allow_custom_fee: boolean;
+  receipt_header: string;
+  receipt_slug: string;
+  account_details: string;
+  show_receipt: boolean;
   can_edit: boolean;
 }
 
@@ -790,7 +886,14 @@ export const dealerPortalService = {
 
   collectPayment(
     serviceId: string,
-    payload: { amount: string; payment_method: DealerPaymentMethod; reference?: string; notes?: string; paid_at?: string },
+    payload: {
+      amount: string;
+      payment_method: DealerPaymentMethod;
+      reference?: string;
+      notes?: string;
+      paid_at?: string;
+      collected_by_employee?: string | null;
+    },
   ) {
     return apiRequest<{ receipt: DealerReceipt; service: DealerCustomerRow }>(
       `/dealer-portal/services/${serviceId}/payments/`,
@@ -800,7 +903,13 @@ export const dealerPortalService = {
 
   recharge(
     serviceId: string,
-    payload: { months: number; payment_method: DealerPaymentMethod; reference?: string; paid_at?: string },
+    payload: {
+      months: number;
+      payment_method: DealerPaymentMethod;
+      reference?: string;
+      paid_at?: string;
+      collected_by_employee?: string | null;
+    },
   ) {
     return apiRequest<{ receipt: DealerReceipt | null; amount: string; new_expiry_date: string; service: DealerCustomerRow }>(
       `/dealer-portal/services/${serviceId}/recharge/`,
@@ -853,6 +962,41 @@ export const dealerPortalService = {
 
   getMyCash() {
     return apiRequest<{ cash_in_hand: string; history: DealerCashHandover[] }>("/dealer-portal/cash/");
+  },
+
+  addComplaintCharge(
+    complaintId: string,
+    payload: {
+      description: string;
+      quantity: number;
+      unit_price: string;
+      settle_mode: "CASH_NOW" | "NEXT_BILL";
+      payment_method?: DealerPaymentMethod;
+      collected_by_employee?: string | null;
+    },
+  ) {
+    return apiRequest<{ charge: DealerComplaintCharge }>(`/dealer-portal/complaints/${complaintId}/charges/`, {
+      method: "POST",
+      body: payload,
+    });
+  },
+
+  setCustomFee(serviceId: string, amount: string | null, reason = "") {
+    return apiRequest<{ service: DealerCustomerRow }>(`/dealer-portal/services/${serviceId}/fee/`, {
+      method: "POST",
+      body: { amount, reason },
+    });
+  },
+
+  getEmployeeKhata(employeeId: string) {
+    return apiRequest<EmployeeKhata>(`/dealer-portal/employees/${employeeId}/khata/`);
+  },
+
+  setOpeningBalance(employeeId: string, amount: string, notes = "") {
+    return apiRequest<{ employee: EmployeeCashRow }>(`/dealer-portal/employees/${employeeId}/opening-balance/`, {
+      method: "POST",
+      body: { amount, notes },
+    });
   },
 
   receiveEmployeeCash(employeeId: string, notes = "") {
@@ -985,7 +1129,12 @@ export const dealerPortalService = {
     );
   },
 
-  broadcastSms(payload: { audience: "ALL" | "DUE" | "EXPIRING"; template_id?: string | null; message?: string }) {
+  broadcastSms(payload: {
+    audience: "ALL" | "DUE" | "EXPIRING" | "SELECTED";
+    customer_ids?: string[];
+    template_id?: string | null;
+    message?: string;
+  }) {
     return apiRequest<{ queued: number; audience: string; gateway_connected: boolean; banner: string }>(
       "/dealer-portal/sms/broadcast/",
       { method: "POST", body: payload },
@@ -1009,7 +1158,21 @@ export const dealerPortalService = {
 
   updateCompanyInfo(
     payload: Partial<
-      Pick<DealerCompanyInfo, "company_name" | "phone" | "alternate_phone" | "email" | "address_line" | "city" | "area">
+      Pick<
+        DealerCompanyInfo,
+        | "company_name"
+        | "phone"
+        | "alternate_phone"
+        | "email"
+        | "address_line"
+        | "city"
+        | "area"
+        | "billing_mode"
+        | "receipt_header"
+        | "receipt_slug"
+        | "account_details"
+        | "show_receipt"
+      >
     >,
   ) {
     return apiRequest<DealerCompanyInfo>("/dealer-portal/company-info/", { method: "PATCH", body: payload });
@@ -1045,6 +1208,14 @@ export const dealerPortalService = {
 
   getDealerEmployeeCash(dealerId: string) {
     return apiRequest<EmployeeCashTeam>(`/customers/dealers/${dealerId}/employee-cash/`);
+  },
+
+  // ISP office: cash the dealer handed over at the office.
+  officeReceiveDealerCash(dealerId: string, amount: string, notes = "") {
+    return apiRequest<EmployeeCashTeam & { remittance: DealerRemittance }>(
+      `/customers/dealers/${dealerId}/cash-received/`,
+      { method: "POST", body: { amount, notes } },
+    );
   },
 
   officeReceiveEmployeeCash(dealerId: string, employeeId: string, notes = "") {

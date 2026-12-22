@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, MessageSquareWarning, Plus, X } from "lucide-react";
+import { Loader2, MessageSquareWarning, Package, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { isFullDealerAccess, useDealerMe } from "@/components/dealers/DealerMeContext";
@@ -10,6 +10,7 @@ import {
   dealerPortalService,
   type DealerComplaintCustomerOption,
   type DealerComplaintRow,
+  type DealerPaymentMethod,
 } from "@/services/dealer-portal.service";
 
 const inputClass =
@@ -49,6 +50,50 @@ export default function DealerComplaintsPage() {
   const [subject, setSubject] = useState("");
   const [description, setDescription] = useState("");
   const [saving, setSaving] = useState(false);
+
+  // Item fitted while fixing a complaint (charger, patch cord...).
+  const canCollect = isFullDealerAccess(me) || me.rights.can_collect_payments;
+  const [chargeRow, setChargeRow] = useState<DealerComplaintRow | null>(null);
+  const [chargeItem, setChargeItem] = useState("");
+  const [chargeQty, setChargeQty] = useState("1");
+  const [chargePrice, setChargePrice] = useState("");
+  const [chargeMode, setChargeMode] = useState<"CASH_NOW" | "NEXT_BILL">("NEXT_BILL");
+  const [chargeMethod, setChargeMethod] = useState<DealerPaymentMethod>("CASH");
+  const [chargeSaving, setChargeSaving] = useState(false);
+
+  function openCharge(row: DealerComplaintRow) {
+    setChargeRow(row);
+    setChargeItem("");
+    setChargeQty("1");
+    setChargePrice("");
+    setChargeMode("NEXT_BILL");
+    setChargeMethod("CASH");
+  }
+
+  async function saveCharge() {
+    if (!chargeRow || !chargeItem.trim() || !(Number(chargePrice) > 0)) return;
+    setChargeSaving(true);
+    try {
+      const res = await dealerPortalService.addComplaintCharge(chargeRow.id, {
+        description: chargeItem.trim(),
+        quantity: Math.max(1, Number(chargeQty) || 1),
+        unit_price: chargePrice,
+        settle_mode: chargeMode,
+        ...(chargeMode === "CASH_NOW" ? { payment_method: chargeMethod } : {}),
+      });
+      toast.success(
+        res.charge.settle_mode === "CASH_NOW"
+          ? `PKR ${Number(res.charge.amount).toLocaleString("en-PK")} received for ${res.charge.description}.`
+          : `${res.charge.description} added to the next bill.`,
+      );
+      setChargeRow(null);
+      void load(statusFilter);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Unable to add the charge.");
+    } finally {
+      setChargeSaving(false);
+    }
+  }
 
   const load = useCallback(async (filter: string) => {
     if (!allowed) {
@@ -235,6 +280,30 @@ export default function DealerComplaintsPage() {
                   Resolution: {row.resolution_summary}
                 </div>
               )}
+              {(row.charges ?? []).length > 0 && (
+                <ul className="mt-2.5 space-y-1 rounded-lg border border-[#1C2431] bg-[#070B12] px-3 py-2 text-xs">
+                  {(row.charges ?? []).map((charge) => (
+                    <li key={charge.id} className="flex justify-between gap-2 text-slate-300">
+                      <span>
+                        {charge.description} x{charge.quantity}
+                        <span className={charge.settle_mode === "CASH_NOW" ? "ml-1 text-emerald-400" : "ml-1 text-amber-400"}>
+                          · {charge.settle_mode_label}
+                        </span>
+                      </span>
+                      <span className="font-semibold text-white">PKR {Number(charge.amount).toLocaleString("en-PK")}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {row.status !== "CANCELLED" && (
+                <button
+                  type="button"
+                  onClick={() => openCharge(row)}
+                  className="mt-2.5 inline-flex h-8 items-center gap-1 rounded-lg border border-[#263142] px-2.5 text-xs text-slate-200 hover:bg-[#121821]"
+                >
+                  <Package className="h-3.5 w-3.5" /> Add item / charge
+                </button>
+              )}
               {canManageStatus && !["CLOSED", "CANCELLED"].includes(row.status) && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {["NEW", "OPEN", "ACKNOWLEDGED", "ASSIGNED"].includes(row.status) && (
@@ -272,6 +341,74 @@ export default function DealerComplaintsPage() {
             </li>
           ))}
         </ul>
+      )}
+
+      {chargeRow && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center" onClick={() => !chargeSaving && setChargeRow(null)}>
+          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-t-2xl border border-[#263142] bg-[#0D1117] p-5 sm:rounded-2xl">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-white">Item fitted</h2>
+              <button type="button" onClick={() => setChargeRow(null)} className="text-slate-400 hover:text-white" aria-label="Close">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mt-1 text-sm text-slate-400">
+              {chargeRow.complaint_number} · {chargeRow.customer_name}
+            </p>
+            <label className="mt-4 block text-xs text-slate-400">
+              Item
+              <input value={chargeItem} onChange={(e) => setChargeItem(e.target.value)} placeholder="e.g. Router charger" className={inputClass} />
+            </label>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <label className="text-xs text-slate-400">
+                Quantity
+                <input type="number" min="1" value={chargeQty} onChange={(e) => setChargeQty(e.target.value)} className={inputClass} />
+              </label>
+              <label className="text-xs text-slate-400">
+                Price each (PKR)
+                <input type="number" min="1" inputMode="numeric" value={chargePrice} onChange={(e) => setChargePrice(e.target.value)} className={inputClass} />
+              </label>
+            </div>
+            <div className="mt-3 space-y-2 text-sm text-slate-200">
+              <label className="flex items-center gap-2">
+                <input type="radio" checked={chargeMode === "NEXT_BILL"} onChange={() => setChargeMode("NEXT_BILL")} />
+                Add to the next bill
+              </label>
+              <label className={`flex items-center gap-2 ${canCollect ? "" : "opacity-50"}`}>
+                <input type="radio" disabled={!canCollect} checked={chargeMode === "CASH_NOW"} onChange={() => setChargeMode("CASH_NOW")} />
+                Customer paid now
+              </label>
+            </div>
+            {chargeMode === "CASH_NOW" && (
+              <label className="mt-3 block text-xs text-slate-400">
+                Paid as
+                <select value={chargeMethod} onChange={(e) => setChargeMethod(e.target.value as DealerPaymentMethod)} className={inputClass}>
+                  <option value="CASH">Cash</option>
+                  <option value="MOBILE_WALLET">JazzCash / Easypaisa</option>
+                  <option value="BANK_TRANSFER">Bank Transfer</option>
+                </select>
+              </label>
+            )}
+            {Number(chargePrice) > 0 && (
+              <p className="mt-3 text-sm text-slate-300">
+                Total: <span className="font-semibold text-white">PKR {(Number(chargePrice) * Math.max(1, Number(chargeQty) || 1)).toLocaleString("en-PK")}</span>
+              </p>
+            )}
+            <div className="mt-5 flex gap-2">
+              <button type="button" onClick={() => setChargeRow(null)} disabled={chargeSaving} className="h-9 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void saveCharge()}
+                disabled={chargeSaving || !chargeItem.trim() || !(Number(chargePrice) > 0)}
+                className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+              >
+                {chargeSaving && <Loader2 className="h-4 w-4 animate-spin" />} Save
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {openModal && (

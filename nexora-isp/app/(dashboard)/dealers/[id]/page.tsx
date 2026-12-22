@@ -19,6 +19,7 @@ import DealerFormModal from "@/components/dealers/DealerFormModal";
 import DealerPortalAccess from "@/components/dealers/DealerPortalAccess";
 import { payTermsText, payoutHint, slabText } from "@/components/dealers/payout";
 import EmployeeCashList from "@/components/dealers/EmployeeCashList";
+import DealerRemittancePanel from "@/components/dealers/DealerRemittancePanel";
 import { ApiError } from "@/services/api-error";
 import { getCurrentSession } from "@/services/auth.service";
 import { dealerPortalService } from "@/services/dealer-portal.service";
@@ -97,6 +98,10 @@ export default function Dealer360Page() {
   const loadEmployeeCash = useCallback(() => dealerPortalService.getDealerEmployeeCash(dealerId), [dealerId]);
   const receiveEmployeeCash = useCallback(
     (employeeId: string) => dealerPortalService.officeReceiveEmployeeCash(dealerId, employeeId),
+    [dealerId],
+  );
+  const receiveDealerCash = useCallback(
+    (amount: string, notes: string) => dealerPortalService.officeReceiveDealerCash(dealerId, amount, notes),
     [dealerId],
   );
 
@@ -228,6 +233,9 @@ export default function Dealer360Page() {
           </button>
         </div>
       </div>
+
+      {/* Cash the dealer himself holds, and what he handed to the office */}
+      <DealerRemittancePanel load={loadEmployeeCash} receive={receiveDealerCash} />
 
       {/* Cash the dealer's employees collected and have not handed over */}
       <EmployeeCashList

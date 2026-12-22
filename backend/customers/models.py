@@ -270,6 +270,28 @@ class Dealer(TenantScopedModel):
         blank=True,
     )
 
+    class BillingMode(models.TextChoices):
+        # Every customer gets a monthly bill (on the billing day, the 1st by default).
+        AUTO = "AUTO", "Auto bill every month"
+        # Customers renew: they pay for a month at a time and run until expiry (prepaid).
+        DATEWISE = "DATEWISE", "Datewise (renew customers)"
+
+    # Applies to the dealer's new customers. Only the ISP decides whether the
+    # dealer may change it, and whether the dealer may set a customer's own fee.
+    billing_mode = models.CharField(
+        max_length=20,
+        choices=BillingMode.choices,
+        default=BillingMode.AUTO,
+    )
+    allow_billing_mode_change = models.BooleanField(default=False)
+    allow_custom_fee = models.BooleanField(default=False)
+
+    # Printed on the dealer's bills and receipts.
+    receipt_header = models.CharField(max_length=150, blank=True, default="")
+    receipt_slug = models.CharField(max_length=255, blank=True, default="")
+    account_details = models.TextField(blank=True, default="")
+    show_receipt = models.BooleanField(default=True)
+
     # Login for the dealer portal; null until the ISP creates one.
     portal_membership = models.OneToOneField(
         "tenancy.OrganizationMembership",
@@ -377,6 +399,13 @@ class Customer(TenantScopedModel):
     area = models.CharField(
         max_length=150,
         blank=True,
+    )
+
+    # A landmark that helps a technician find the house ("near Jamia Masjid").
+    nearest_location = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
     )
 
     city = models.CharField(
@@ -567,6 +596,15 @@ class ServiceAccount(TenantScopedModel):
         blank=True,
     )
 
+    # This connection's own monthly fee, when it differs from the package price.
+    # Used for bills and recharges from the next one on; empty means the package price.
+    custom_monthly_price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
+
     created_at = models.DateTimeField(
         auto_now_add=True,
     )
@@ -607,6 +645,13 @@ class ServiceAccount(TenantScopedModel):
             f"{self.customer.full_name}"
         )
 
+    @property
+    def effective_monthly_price(self):
+        """What this connection is billed per month."""
+        if self.custom_monthly_price is not None:
+            return self.custom_monthly_price
+        return self.internet_package.monthly_price
+
 
 class BillingProfile(TenantScopedModel):
     class BillingCycle(models.TextChoices):
@@ -634,6 +679,13 @@ class BillingProfile(TenantScopedModel):
     billing_day = models.PositiveSmallIntegerField()
 
     due_day = models.PositiveSmallIntegerField()
+
+    # First month the monthly run may bill (1st of that month). Empty means
+    # billing started in the month of connection.
+    first_bill_month = models.DateField(
+        null=True,
+        blank=True,
+    )
 
     is_active = models.BooleanField(
         default=True,
@@ -846,6 +898,21 @@ class Inquiry(TenantScopedModel):
         blank=True,
         on_delete=models.SET_NULL,
         related_name="requested_inquiries",
+    )
+
+    # Asked for by the dealer and used when the office converts the request.
+    nearest_location = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+    )
+    requested_billing_day = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+    )
+    # True: first bill for the month of connection. False: first bill next month.
+    bill_from_this_month = models.BooleanField(
+        default=True,
     )
 
     status = models.CharField(
@@ -1486,6 +1553,14 @@ class DealerEmployee(TenantScopedModel):
     can_add_journal_entries = models.BooleanField(default=False)
     can_void_journal_entries = models.BooleanField(default=False)
 
+    # The employee's own account in the dealer's books, e.g. EMP-D001-003.
+    # Numbered per dealer when the employee is created and never reused.
+    account_number = models.CharField(max_length=50, blank=True, default="")
+    account_sequence = models.PositiveIntegerField(default=0)
+    # Cash the employee already held when the dealer moved to Nexora.
+    opening_balance = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    opening_balance_set_at = models.DateTimeField(null=True, blank=True)
+
     created_at = models.DateTimeField(
         auto_now_add=True,
     )
@@ -1500,6 +1575,20 @@ class DealerEmployee(TenantScopedModel):
 
     def __str__(self):
         return f"{self.membership.user.get_full_name() or self.membership.user.email} ({self.dealer.dealer_code})"
+
+    def save(self, *args, **kwargs):
+        if not self.account_number and self.dealer_id:
+            last = (
+                DealerEmployee.objects.filter(dealer_id=self.dealer_id)
+                .exclude(pk=self.pk)
+                .aggregate(top=models.Max("account_sequence"))["top"]
+                or 0
+            )
+            self.account_sequence = last + 1
+            self.account_number = f"EMP-{self.dealer.dealer_code}-{self.account_sequence:03d}"
+            if kwargs.get("update_fields") is not None:
+                kwargs["update_fields"] = list(kwargs["update_fields"]) + ["account_number", "account_sequence"]
+        super().save(*args, **kwargs)
 
 class DealerCashHandover(TenantScopedModel):
     """Cash an employee handed over: to their dealer, or to the ISP office.
@@ -1563,6 +1652,55 @@ class DealerCashHandover(TenantScopedModel):
 
     def __str__(self):
         return f"{self.amount} from {self.employee_id} ({self.received_by_type})"
+
+class DealerCashRemittance(TenantScopedModel):
+    """Cash the dealer handed over to the ISP office.
+
+    Recorded by the office when it receives the money; it comes off the
+    dealer's own cash in hand. Never edited or deleted.
+    """
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+
+    dealer = models.ForeignKey(
+        Dealer,
+        on_delete=models.CASCADE,
+        related_name="cash_remittances",
+    )
+
+    amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+    )
+
+    received_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="dealer_remittances_received",
+    )
+
+    notes = models.CharField(
+        max_length=255,
+        blank=True,
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+    )
+
+    class Meta:
+        db_table = "customers_dealer_cash_remittance"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.amount} from dealer {self.dealer_id}"
+
 
 class DealerEmployeeExpense(TenantScopedModel):
     """Money a dealer's employee spent on the job (bike repair, food, ...).

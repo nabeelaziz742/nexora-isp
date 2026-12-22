@@ -253,7 +253,7 @@ def get_recovery_sheet(organization, *, area=None, aging_bucket=None, officer_id
             "area": row["area"] or "No area",
             "internet_id": row["internet_id"],
             "package_name": svc.internet_package.name if svc else "",
-            "monthly_price": str(svc.internet_package.monthly_price) if svc else "0.00",
+            "monthly_price": str(svc.effective_monthly_price) if svc else "0.00",
             "total_overdue": str(row["total_overdue"]),
             "overdue_invoices_count": row["overdue_invoices_count"],
             "oldest_due_date": row["oldest_due_date"],

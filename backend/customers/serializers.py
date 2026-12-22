@@ -306,7 +306,7 @@ class CustomerListSerializer(serializers.ModelSerializer):
         if service is None:
             return None
 
-        return service.internet_package.monthly_price
+        return service.effective_monthly_price
 
 
 class CustomerDetailSerializer(serializers.ModelSerializer):
@@ -551,6 +551,9 @@ class DealerSerializer(serializers.ModelSerializer):
             "commission_rate_percentage",
             "commission_type",
             "payout_slabs",
+            "billing_mode",
+            "allow_billing_mode_change",
+            "allow_custom_fee",
             "parent_dealer",
             "parent_dealer_name",
             "parent_dealer_code",
@@ -682,6 +685,9 @@ class InquirySerializer(serializers.ModelSerializer):
             "country",
             "city",
             "area",
+            "nearest_location",
+            "requested_billing_day",
+            "bill_from_this_month",
             "preferred_package",
             "preferred_package_name",
             "preferred_package_speed",
@@ -709,6 +715,9 @@ class InquirySerializer(serializers.ModelSerializer):
             "converted_at",
             "created_at",
             "updated_at",
+            # Set by the dealer's request; the office changes the day on conversion.
+            "requested_billing_day",
+            "bill_from_this_month",
         ]
 
     def get_assigned_staff_name(self, obj):
@@ -762,7 +771,8 @@ class InquiryStatusTransitionSerializer(serializers.Serializer):
 
 class InquiryConversionSerializer(serializers.Serializer):
     internet_package_id = serializers.UUIDField(required=False, allow_null=True)
-    billing_day = serializers.IntegerField(default=1, min_value=1, max_value=28)
+    # Left out: the billing day the dealer asked for, else the 1st.
+    billing_day = serializers.IntegerField(required=False, allow_null=True, default=None, min_value=1, max_value=28)
     due_day = serializers.IntegerField(default=10, min_value=1, max_value=28)
     sms_enabled = serializers.BooleanField(default=True)
     whatsapp_enabled = serializers.BooleanField(default=True)

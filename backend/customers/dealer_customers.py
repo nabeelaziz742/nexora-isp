@@ -182,6 +182,7 @@ class DealerCustomerEditSerializer(serializers.Serializer):
     cnic = serializers.CharField(max_length=20, required=False, allow_blank=True)
     address_line = serializers.CharField(max_length=255, required=False)
     area = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    nearest_location = serializers.CharField(max_length=255, required=False, allow_blank=True)
 
     def validate_first_name(self, value):
         cleaned = value.strip()
@@ -248,6 +249,7 @@ class DealerCustomerDetailEditView(DealerPortalView):
                 "cnic": customer.cnic,
                 "address_line": customer.address_line,
                 "area": customer.area,
+                "nearest_location": customer.nearest_location,
             },
             "areas": [{"id": str(a.id), "name": a.name, "city": a.city} for a in areas],
             "services": [_service_row(svc, today) for svc in services],
@@ -284,7 +286,7 @@ class DealerCustomerDetailEditView(DealerPortalView):
                 data["area"] = wanted_area
 
         changes = {}
-        for field in ("first_name", "last_name", "phone", "alternate_phone", "cnic", "address_line", "area"):
+        for field in ("first_name", "last_name", "phone", "alternate_phone", "cnic", "address_line", "area", "nearest_location"):
             if field in data:
                 new_val = data[field].strip() if isinstance(data[field], str) else data[field]
                 old_val = getattr(customer, field)
@@ -326,6 +328,7 @@ class DealerCustomerDetailEditView(DealerPortalView):
                 "cnic": customer.cnic,
                 "address_line": customer.address_line,
                 "area": customer.area,
+                "nearest_location": customer.nearest_location,
             },
             "services": [_service_row(svc, today) for svc in services],
         })

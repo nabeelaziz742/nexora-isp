@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { ChevronDown, ChevronRight, KeyRound, Loader2, LogIn, Pencil, UserPlus, Users, X } from "lucide-react";
 import { toast } from "sonner";
 
@@ -398,6 +399,8 @@ export default function DealerEmployeesPage() {
             load={dealerPortalService.getTeamCash}
             receive={dealerPortalService.receiveEmployeeCash}
             receiverLabel="Cash received"
+            setOpening={dealerPortalService.setOpeningBalance}
+            khataHref={(id) => `/dealer/employees/${id}`}
           />
         </div>
       )}
@@ -427,10 +430,17 @@ export default function DealerEmployeesPage() {
                       )}
                     </p>
                     <p className="text-xs text-slate-500">
+                      {employee.account_number ? `${employee.account_number} · ` : ""}
                       {employee.email}{employee.phone ? ` · ${employee.phone}` : ""} · {enabledCount} rights
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
+                    <Link
+                      href={`/dealer/employees/${employee.id}`}
+                      className="inline-flex h-8 items-center rounded-lg border border-[#263142] px-2.5 text-xs text-slate-200 hover:bg-[#121821]"
+                    >
+                      Khata
+                    </Link>
                     {fullAccess && (
                       <button
                         type="button"

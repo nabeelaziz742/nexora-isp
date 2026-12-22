@@ -697,7 +697,7 @@ export default function InquiriesPage() {
                                 setSelectedInquiry(item);
                                 setConvertForm({
                                   internet_package_id: item.preferred_package || packages[0]?.id || "",
-                                  billing_day: 1,
+                                  billing_day: item.requested_billing_day || 1,
                                   due_day: 10,
                                 });
                                 setFormError(null);
@@ -1177,7 +1177,14 @@ export default function InquiriesPage() {
               <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400 space-y-1">
                 <p className="font-semibold text-slate-200">What happens upon conversion:</p>
                 <p>• A permanent Customer and Service Account record is created.</p>
-                <p>• An initial prorated service invoice is generated.</p>
+                {selectedInquiry?.bill_from_this_month === false ? (
+                  <p>
+                    • <strong className="text-amber-300">No bill this month</strong> (asked by the dealer). The first bill
+                    is made in next month&apos;s billing run.
+                  </p>
+                ) : (
+                  <p>• An initial prorated service invoice is generated.</p>
+                )}
                 <p>• The inquiry status is transitioned to <strong className="text-emerald-400">CONVERTED</strong> and retained in history.</p>
               </div>
 

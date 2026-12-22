@@ -171,6 +171,17 @@ export default function InquiryDetailPage() {
                 <span className="font-mono text-slate-300">{inquiry.cnic || "—"}</span>
               </div>
               <div className="rounded-xl border border-slate-800/80 bg-slate-950/60 p-3">
+                <span className="text-xs text-slate-500 block mb-1">Nearest Location</span>
+                <span className="text-slate-300">{inquiry.nearest_location || "—"}</span>
+              </div>
+              <div className="rounded-xl border border-slate-800/80 bg-slate-950/60 p-3">
+                <span className="text-xs text-slate-500 block mb-1">Billing</span>
+                <span className="text-slate-300">
+                  {inquiry.requested_billing_day ? `Day ${inquiry.requested_billing_day} · ` : ""}
+                  {inquiry.bill_from_this_month === false ? "First bill next month" : "Bill from this month"}
+                </span>
+              </div>
+              <div className="rounded-xl border border-slate-800/80 bg-slate-950/60 p-3">
                 <span className="text-xs text-slate-500 block mb-1">Assigned Dealer</span>
                 <span className="text-amber-400 font-medium">{inquiry.dealer_name || "Direct ISP"}</span>
               </div>

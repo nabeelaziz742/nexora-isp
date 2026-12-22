@@ -273,9 +273,13 @@ def activate_customer_service(
     address_line: str,
     area: str = "",
     city: str,
+    cnic: str = "",
+    nearest_location: str = "",
     billing_day: int,
     due_day: int,
     billing_cycle: str = BillingProfile.BillingCycle.MONTHLY,
+    # False: no bill for the month of connection; the first bill is next month.
+    bill_first_month: bool = True,
     sms_enabled: bool = True,
     whatsapp_enabled: bool = True,
     network_node_id=None,
@@ -385,7 +389,9 @@ def activate_customer_service(
         email=email,
         address_line=address_line,
         area=area,
+        nearest_location=nearest_location.strip(),
         city=city,
+        cnic=cnic.strip(),
         is_active=True,
     )
 
@@ -462,8 +468,16 @@ def activate_customer_service(
         due_day=due_day,
     )
 
+    first_invoice_month = None if is_prepaid else activation_date.replace(day=1)
+    if not is_prepaid and not bill_first_month:
+        # The dealer asked to start billing next month: the monthly run skips
+        # this month for this connection, and no first invoice is made now.
+        first_invoice_month = (activation_date.replace(day=1) + timedelta(days=32)).replace(day=1)
+        billing_profile.first_bill_month = first_invoice_month
+        billing_profile.save(update_fields=["first_bill_month", "updated_at"])
+
     # Prepaid services are invoiced by their recharges instead.
-    if not is_prepaid:
+    if not is_prepaid and bill_first_month:
         cycle_start = activation_date.replace(day=1)
         cycle_end = activation_date.replace(
             day=calendar.monthrange(
@@ -534,7 +548,7 @@ def activate_customer_service(
             ),
             "activation_date": activation_date.isoformat(),
             "first_invoice_month": (
-                None if is_prepaid else activation_date.strftime("%Y-%m")
+                first_invoice_month.strftime("%Y-%m") if first_invoice_month else None
             ),
             "billing_cycle": billing_cycle,
             **(activation_metadata or {}),
@@ -560,7 +574,7 @@ def convert_inquiry_to_customer(
     organization: Organization,
     actor: User,
     internet_package_id=None,
-    billing_day: int = 1,
+    billing_day: int | None = None,
     due_day: int = 10,
     sms_enabled: bool = True,
     whatsapp_enabled: bool = True,
@@ -608,8 +622,18 @@ def convert_inquiry_to_customer(
         address_line=inquiry.address_line,
         area=inquiry.area,
         city=inquiry.city,
-        billing_day=billing_day,
+        cnic=inquiry.cnic,
+        nearest_location=inquiry.nearest_location,
+        # The office's choice wins; otherwise the day the dealer asked for.
+        billing_day=billing_day or inquiry.requested_billing_day or 1,
         due_day=due_day,
+        bill_first_month=inquiry.bill_from_this_month,
+        # A dealer on datewise billing gets renew (prepaid) customers.
+        billing_cycle=(
+            BillingProfile.BillingCycle.PREPAID
+            if inquiry.dealer_id and inquiry.dealer.billing_mode == Dealer.BillingMode.DATEWISE
+            else BillingProfile.BillingCycle.MONTHLY
+        ),
         sms_enabled=sms_enabled,
         whatsapp_enabled=whatsapp_enabled,
         network_node_id=network_node_id,

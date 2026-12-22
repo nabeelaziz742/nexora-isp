@@ -96,6 +96,7 @@ def recharge_service(
     reference: str = "",
     notes: str = "",
     paid_at: datetime | None = None,
+    collected_by=None,
 ) -> RechargeResult:
     if not organization.is_active:
         raise BillingDomainError("Organization is inactive.")
@@ -112,7 +113,8 @@ def recharge_service(
     )
 
     package = service_account.internet_package
-    amount = (package.monthly_price * months).quantize(Decimal("0.01"))
+    unit_price = service_account.effective_monthly_price
+    amount = (unit_price * months).quantize(Decimal("0.01"))
     if amount <= Decimal("0.00"):
         raise BillingDomainError("Package price must be greater than zero to recharge.")
 
@@ -137,7 +139,7 @@ def recharge_service(
             {
                 "description": f"Recharge: {package.name} ({months} {month_label})",
                 "quantity": months,
-                "unit_price": package.monthly_price,
+                "unit_price": unit_price,
                 "amount": amount,
             }
         ],
@@ -160,6 +162,7 @@ def recharge_service(
                 {"invoice_id": invoice.id, "amount": invoice.outstanding_amount},
             ],
             paid_at=paid_at,
+            collected_by=collected_by,
         )
         invoice.refresh_from_db()
 
@@ -305,7 +308,7 @@ def get_expiring_services(*, organization, days: int = 3) -> list[dict]:
             "customer_name": service.customer.full_name,
             "customer_phone": service.customer.phone,
             "package_name": service.internet_package.name,
-            "monthly_price": str(service.internet_package.monthly_price),
+            "monthly_price": str(service.effective_monthly_price),
             "status": service.status,
             "expiry_date": service.expiry_date.isoformat(),
             "days_left": (service.expiry_date - today).days,

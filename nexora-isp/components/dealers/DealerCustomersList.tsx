@@ -1,13 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   Ban,
   BookOpen,
   Download,
   Eye,
   Loader2,
+  MessageSquare,
   Pencil,
+  Plus,
+  Printer,
   RefreshCw,
   Search,
   UserCheck,
@@ -25,9 +29,15 @@ import {
   type DealerAssignOption,
   type DealerCustomerEditPayload,
   type DealerCustomerLedger,
+  type DealerCompanyInfo,
   type DealerCustomerRow,
   type DealerPaymentMethod,
+  type DealerReceipt,
+  type DealerSmsTemplate,
 } from "@/services/dealer-portal.service";
+
+const escapeHtml = (value: string) =>
+  value.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] ?? ch);
 
 const METHODS: { value: DealerPaymentMethod; label: string }[] = [
   { value: "CASH", label: "Cash" },
@@ -96,6 +106,11 @@ export default function DealerCustomersList({
   const canDeactivate = fullAccess || me.rights.can_deactivate_customers;
   const canReactivate = Boolean(me.is_owner_impersonation);
   const canLedger = fullAccess || me.rights.can_view_ledger;
+  const canSms = fullAccess || me.rights.can_send_sms;
+  const canBulkSms = fullAccess || me.rights.can_broadcast_sms;
+  const canAddCustomer = fullAccess || me.rights.can_request_customers;
+  // Ticking customers is for assigning them or messaging them.
+  const canSelect = canAssign || canBulkSms;
   const canExport = fullAccess || me.rights.can_export_customers;
   const canChangePaymentDate = fullAccess || me.rights.can_change_payment_date;
   const todayStr = localDateString(0);
@@ -113,6 +128,8 @@ export default function DealerCustomersList({
   const [amount, setAmount] = useState("");
   const [months, setMonths] = useState(1);
   const [method, setMethod] = useState<DealerPaymentMethod>("CASH");
+  // Dealer only: which employee took the money ("" = the dealer himself).
+  const [collector, setCollector] = useState("");
   const [reference, setReference] = useState("");
   const [paidAtDate, setPaidAtDate] = useState("");
   const [saving, setSaving] = useState(false);
@@ -137,6 +154,7 @@ export default function DealerCustomersList({
     cnic: "",
     address_line: "",
     area: "",
+    nearest_location: "",
   });
   const [editAreas, setEditAreas] = useState<{ id: string; name: string; city: string }[]>([]);
   const [editSaving, setEditSaving] = useState(false);
@@ -146,6 +164,20 @@ export default function DealerCustomersList({
   const [deactivateReason, setDeactivateReason] = useState("");
   const [deactivating, setDeactivating] = useState(false);
   const [reactivatingId, setReactivatingId] = useState<string | null>(null);
+
+  // Receipt settings and what the ISP allows this dealer (custom fee).
+  const [company, setCompany] = useState<DealerCompanyInfo | null>(null);
+  const [feeRow, setFeeRow] = useState<DealerCustomerRow | null>(null);
+  const [feeAmount, setFeeAmount] = useState("");
+  const [feeReason, setFeeReason] = useState("");
+  const [feeSaving, setFeeSaving] = useState(false);
+
+  // SMS to one customer, or to the ticked ones
+  const [smsTarget, setSmsTarget] = useState<{ kind: "one"; row: DealerCustomerRow } | { kind: "selected" } | null>(null);
+  const [smsTemplates, setSmsTemplates] = useState<DealerSmsTemplate[] | null>(null);
+  const [smsTemplateId, setSmsTemplateId] = useState("");
+  const [smsMessage, setSmsMessage] = useState("");
+  const [smsSending, setSmsSending] = useState(false);
 
   // Ledger
   const [ledgerRow, setLedgerRow] = useState<DealerCustomerRow | null>(null);
@@ -185,6 +217,15 @@ export default function DealerCustomersList({
   }, [search, show, loadRows]);
 
   useEffect(() => {
+    dealerPortalService
+      .getCompanyInfo()
+      .then(setCompany)
+      .catch(() => setCompany(null));
+  }, []);
+
+  const canSetFee = canEdit && Boolean(company?.allow_custom_fee || me.is_owner_impersonation);
+
+  useEffect(() => {
     if (!canAssign) return;
     dealerPortalService
       .getAssignOptions()
@@ -201,6 +242,7 @@ export default function DealerCustomersList({
     setMethod("CASH");
     setReference("");
     setPaidAtDate(todayStr);
+    setCollector("");
   }
 
   async function submit() {
@@ -214,9 +256,14 @@ export default function DealerCustomersList({
           payment_method: method,
           reference,
           ...(paidAtPayload ? { paid_at: paidAtPayload } : {}),
+          ...(collector ? { collected_by_employee: collector } : {}),
         });
+        const paidRow = action.row;
         toast.success(
-          `Received ${pkr(result.receipt.amount)} from ${action.row.customer_name}. Receipt ${result.receipt.payment_number}.`,
+          `Received ${pkr(result.receipt.amount)} from ${paidRow.customer_name}. Receipt ${result.receipt.payment_number}.`,
+          company?.show_receipt ?? true
+            ? { action: { label: "Print receipt", onClick: () => printReceipt(result.receipt, paidRow) }, duration: 10000 }
+            : undefined,
         );
       } else {
         const result = await dealerPortalService.recharge(action.row.service_id, {
@@ -224,6 +271,7 @@ export default function DealerCustomersList({
           payment_method: method,
           reference,
           ...(paidAtPayload ? { paid_at: paidAtPayload } : {}),
+          ...(collector ? { collected_by_employee: collector } : {}),
         });
         toast.success(
           `${action.row.customer_name} recharged until ${new Date(`${result.new_expiry_date}T00:00:00`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}.`,
@@ -275,6 +323,7 @@ export default function DealerCustomersList({
       cnic: row.cnic,
       address_line: row.address_line,
       area: row.area,
+      nearest_location: row.nearest_location ?? "",
     });
     try {
       const opts = await dealerPortalService.getCustomerEditOptions(row.customer_id);
@@ -287,6 +336,7 @@ export default function DealerCustomersList({
         cnic: opts.customer.cnic ?? "",
         address_line: opts.customer.address_line,
         area: opts.customer.area ?? "",
+        nearest_location: opts.customer.nearest_location ?? "",
       });
       setEditAreas(opts.areas);
     } catch {
@@ -342,6 +392,120 @@ export default function DealerCustomersList({
     }
   }
 
+  function openSms(target: { kind: "one"; row: DealerCustomerRow } | { kind: "selected" }) {
+    setSmsTarget(target);
+    setSmsTemplateId("");
+    setSmsMessage("");
+    if (smsTemplates === null) {
+      dealerPortalService
+        .getSmsOptions()
+        .then((res) => setSmsTemplates(res.templates.filter((t) => t.is_active)))
+        .catch(() => setSmsTemplates([]));
+    }
+  }
+
+  async function sendSmsNow() {
+    if (!smsTarget || (!smsTemplateId && !smsMessage.trim())) return;
+    setSmsSending(true);
+    try {
+      const body = { template_id: smsTemplateId || null, message: smsMessage.trim() };
+      const res =
+        smsTarget.kind === "one"
+          ? await dealerPortalService.sendSms({ customer_id: smsTarget.row.customer_id, ...body })
+          : await dealerPortalService.broadcastSms({ audience: "SELECTED", customer_ids: selectedIds, ...body });
+      toast.success(`${res.queued} SMS queued.`);
+      if (!res.gateway_connected && res.banner) toast.message(res.banner);
+      setSmsTarget(null);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Unable to send the SMS.");
+    } finally {
+      setSmsSending(false);
+    }
+  }
+
+  function receiptHeaderHtml() {
+    const title = escapeHtml(company?.receipt_header || company?.company_name || me.name);
+    const slug = company?.receipt_slug ? `<p>${escapeHtml(company.receipt_slug)}</p>` : "";
+    return `<h1>${title}</h1>${slug}`;
+  }
+
+  function receiptFooterHtml() {
+    return company?.account_details
+      ? `<p style="margin-top:12px;white-space:pre-line"><b>Pay to:</b> ${escapeHtml(company.account_details)}</p>`
+      : "";
+  }
+
+  function printReceipt(receipt: DealerReceipt, row: DealerCustomerRow) {
+    const win = window.open("", "_blank", "width=420,height=600");
+    if (!win) {
+      toast.error("Allow pop-ups to print the receipt.");
+      return;
+    }
+    const when = receipt.paid_at ? new Date(receipt.paid_at).toLocaleString("en-GB") : new Date().toLocaleString("en-GB");
+    win.document.write(`<!doctype html><html><head><title>Receipt ${escapeHtml(receipt.payment_number)}</title>
+      <style>body{font-family:Arial,sans-serif;margin:16px;color:#111;font-size:13px}h1{font-size:16px;margin:0 0 4px}
+      p{margin:3px 0}.amt{font-size:18px;font-weight:bold;margin:10px 0}</style></head><body>
+      ${receiptHeaderHtml()}<hr/>
+      <p><b>Receipt:</b> ${escapeHtml(receipt.payment_number)}</p>
+      <p><b>Date:</b> ${escapeHtml(when)}</p>
+      <p><b>Customer:</b> ${escapeHtml(row.customer_name)} (${escapeHtml(row.user_id || row.customer_number)})</p>
+      <p><b>Package:</b> ${escapeHtml(row.package_name)}</p>
+      <p class="amt">Received: ${escapeHtml(pkr(receipt.amount))}</p>
+      <p><b>Paid by:</b> ${escapeHtml(receipt.payment_method)}</p>
+      ${receiptFooterHtml()}</body></html>`);
+    win.document.close();
+    win.focus();
+    win.print();
+  }
+
+  async function saveFee() {
+    if (!feeRow) return;
+    setFeeSaving(true);
+    try {
+      await dealerPortalService.setCustomFee(feeRow.service_id, feeAmount.trim() ? feeAmount.trim() : null, feeReason);
+      toast.success(`Monthly fee for ${feeRow.customer_name} saved. It applies from the next bill.`);
+      setFeeRow(null);
+      void loadRows(search.trim(), show, currentPage);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Unable to save the fee.");
+    } finally {
+      setFeeSaving(false);
+    }
+  }
+
+  function printLedger() {
+    if (!ledgerRow || !ledgerData) return;
+    const win = window.open("", "_blank", "width=800,height=900");
+    if (!win) {
+      toast.error("Allow pop-ups to print the bill.");
+      return;
+    }
+    const name = escapeHtml(ledgerData.customer.customer_name || ledgerRow.customer_name);
+    const rowsHtml = ledgerData.entries
+      .map(
+        (e) => `<tr${e.is_reversed ? ' style="text-decoration:line-through;color:#999"' : ""}>
+          <td>${escapeHtml(e.date)}</td><td>${e.type === "INVOICE" ? "Bill" : "Payment"}</td>
+          <td>${escapeHtml(e.reference)} ${escapeHtml(e.description)}</td>
+          <td style="text-align:right">${e.type === "INVOICE" ? escapeHtml(pkr(e.debit)) : ""}</td>
+          <td style="text-align:right">${e.type === "PAYMENT" ? escapeHtml(pkr(e.credit)) : ""}</td>
+          <td style="text-align:right">${escapeHtml(pkr(e.running_balance))}</td></tr>`,
+      )
+      .join("");
+    win.document.write(`<!doctype html><html><head><title>Bill - ${name}</title>
+      <style>body{font-family:Arial,sans-serif;margin:24px;color:#111}h1{font-size:18px;margin:0}
+      p{margin:4px 0;font-size:13px}table{width:100%;border-collapse:collapse;margin-top:16px;font-size:12px}
+      th,td{border:1px solid #ccc;padding:6px}th{background:#f2f2f2;text-align:left}.total{font-size:16px;font-weight:bold;margin-top:12px}</style>
+      </head><body>${receiptHeaderHtml()}
+      <p><b>Customer:</b> ${name} &middot; ${escapeHtml(ledgerRow.customer_number)} &middot; ${escapeHtml(ledgerRow.phone)}</p>
+      <p><b>Package:</b> ${escapeHtml(ledgerRow.package_name)} &middot; <b>Printed:</b> ${escapeHtml(new Date().toLocaleDateString("en-GB"))}</p>
+      <table><thead><tr><th>Date</th><th>Type</th><th>Details</th><th>Bill</th><th>Paid</th><th>Balance</th></tr></thead>
+      <tbody>${rowsHtml}</tbody></table>
+      <p class="total">Amount due: ${escapeHtml(pkr(ledgerData.current_balance))}</p>${receiptFooterHtml()}</body></html>`);
+    win.document.close();
+    win.focus();
+    win.print();
+  }
+
   async function openLedger(row: DealerCustomerRow) {
     setLedgerRow(row);
     setLedgerData(null);
@@ -386,6 +550,14 @@ export default function DealerCustomersList({
           />
         </div>
         <div className="flex flex-wrap gap-1.5">
+          {canAddCustomer && (
+            <Link
+              href="/dealer/requests"
+              className="flex h-11 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-500"
+            >
+              <Plus className="h-3.5 w-3.5" /> Add
+            </Link>
+          )}
           {FILTERS.map((filter) => (
             <button
               key={filter.value}
@@ -432,9 +604,20 @@ export default function DealerCustomersList({
         </div>
       </div>
 
-      {canAssign && selectedIds.length > 0 && (
+      {canSelect && selectedIds.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-blue-500/30 bg-blue-500/10 p-3">
           <span className="text-xs font-semibold text-blue-300">{selectedIds.length} selected</span>
+          {canBulkSms && (
+            <button
+              type="button"
+              onClick={() => openSms({ kind: "selected" })}
+              className="flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500"
+            >
+              <MessageSquare className="h-3.5 w-3.5" /> Send SMS
+            </button>
+          )}
+          {canAssign && (
+          <>
           <select
             value={assignEmployeeId}
             onChange={(e) => setAssignEmployeeId(e.target.value)}
@@ -456,6 +639,8 @@ export default function DealerCustomersList({
             {assigning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserCheck className="h-3.5 w-3.5" />}
             Assign
           </button>
+          </>
+          )}
           <button
             type="button"
             onClick={() => setSelectedIds([])}
@@ -476,7 +661,7 @@ export default function DealerCustomersList({
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[#1C2431] bg-[#070A0F] text-[11px] uppercase tracking-wider text-slate-500">
                 <tr>
-                  {canAssign && <th className="w-8 px-3 py-3" />}
+                  {canSelect && <th className="w-8 px-3 py-3" />}
                   <th className="px-3 py-3">Customer Name</th>
                   <th className="px-3 py-3">User ID</th>
                   <th className="px-3 py-3">Phone</th>
@@ -495,7 +680,7 @@ export default function DealerCustomersList({
                   const canSuspend = ["ACTIVE", "GRACE_PERIOD", "SUSPENSION_PENDING"].includes(row.status);
                   return (
                     <tr key={row.service_id} className="hover:bg-[#111927]/50">
-                      {canAssign && (
+                      {canSelect && (
                         <td className="px-3 py-3">
                           <input
                             type="checkbox"
@@ -517,6 +702,7 @@ export default function DealerCustomersList({
                         <div className="text-[11px] text-slate-500">
                           {row.customer_number}
                           {row.area ? ` · ${row.area}` : ""}
+                          {row.nearest_location ? ` (${row.nearest_location})` : ""}
                           {row.assigned_employee_name ? ` · ${row.assigned_employee_name}` : ""}
                         </div>
                       </td>
@@ -531,7 +717,8 @@ export default function DealerCustomersList({
                       <td className="px-3 py-3 text-slate-300">
                         <div>{row.package_name}</div>
                         <div className="text-[11px] text-slate-500">
-                          {row.billing_mode === "PREPAID" ? "Prepaid" : "Monthly"}
+                          {row.billing_mode === "PREPAID" ? "Prepaid" : "Monthly"} · {pkr(row.monthly_price)}
+                          {row.custom_fee ? " (own fee)" : ""}
                         </div>
                       </td>
                       <td className="whitespace-nowrap px-3 py-3">
@@ -577,6 +764,28 @@ export default function DealerCustomersList({
                               className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#263142] px-2 text-xs text-slate-200 hover:bg-[#121821]"
                             >
                               <BookOpen className="h-3.5 w-3.5" /> Ledger
+                            </button>
+                          )}
+                          {canSms && (
+                            <button
+                              type="button"
+                              onClick={() => openSms({ kind: "one", row })}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#263142] px-2 text-xs text-slate-200 hover:bg-[#121821]"
+                            >
+                              <MessageSquare className="h-3.5 w-3.5" /> SMS
+                            </button>
+                          )}
+                          {canSetFee && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFeeRow(row);
+                                setFeeAmount(row.custom_fee ? String(Number(row.custom_fee)) : "");
+                                setFeeReason("");
+                              }}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#263142] px-2 text-xs text-slate-200 hover:bg-[#121821]"
+                            >
+                              <Wallet className="h-3.5 w-3.5" /> Fee
                             </button>
                           )}
                           {canEdit && (
@@ -635,7 +844,7 @@ export default function DealerCustomersList({
                 <li key={row.service_id} className="rounded-xl border border-[#1C2431] bg-[#0D1117] p-3.5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-start gap-2.5">
-                      {canAssign && (
+                      {canSelect && (
                         <input
                           type="checkbox"
                           checked={isSelected}
@@ -661,6 +870,7 @@ export default function DealerCustomersList({
                         <p className="mt-1 text-xs text-slate-400">
                           {row.package_name} · {row.billing_mode === "PREPAID" ? "Prepaid" : "Monthly"}
                           {row.area ? ` · ${row.area}` : ""}
+                          {row.nearest_location ? ` (${row.nearest_location})` : ""}
                           {row.assigned_employee_name ? ` · Assigned: ${row.assigned_employee_name}` : ""}
                         </p>
                       </div>
@@ -703,6 +913,26 @@ export default function DealerCustomersList({
                         className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#263142] px-3 text-xs font-medium text-slate-200 hover:bg-[#121821]"
                       >
                         <BookOpen className="h-3.5 w-3.5" /> Ledger
+                      </button>
+                    )}
+                    {canSms && (
+                      <button
+                        onClick={() => openSms({ kind: "one", row })}
+                        className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#263142] px-3 text-xs font-medium text-slate-200 hover:bg-[#121821]"
+                      >
+                        <MessageSquare className="h-3.5 w-3.5" /> SMS
+                      </button>
+                    )}
+                    {canSetFee && (
+                      <button
+                        onClick={() => {
+                          setFeeRow(row);
+                          setFeeAmount(row.custom_fee ? String(Number(row.custom_fee)) : "");
+                          setFeeReason("");
+                        }}
+                        className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#263142] px-3 text-xs font-medium text-slate-200 hover:bg-[#121821]"
+                      >
+                        <Wallet className="h-3.5 w-3.5" /> Fee
                       </button>
                     )}
                     {canEdit && (
@@ -786,6 +1016,18 @@ export default function DealerCustomersList({
                 {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
               </select>
             </label>
+            {fullAccess && employees.length > 0 && (
+              <label className="mt-3 block text-xs text-slate-400">
+                Collected by
+                <select value={collector} onChange={(e) => setCollector(e.target.value)} className={inputClass}>
+                  <option value="">Me ({me.name})</option>
+                  {employees.map((e) => <option key={e.id} value={e.id}>{e.full_name}</option>)}
+                </select>
+                {collector && (
+                  <span className="mt-1 block text-[11px] text-slate-500">This amount is added to their balance with you.</span>
+                )}
+              </label>
+            )}
             {method !== "CASH" && (
               <label className="mt-3 block text-xs text-slate-400">
                 Transaction ID
@@ -882,6 +1124,15 @@ export default function DealerCustomersList({
                 Address *
                 <input value={editForm.address_line} onChange={(e) => setEditForm((f) => ({ ...f, address_line: e.target.value }))} className={inputClass} />
               </label>
+              <label className="text-xs text-slate-400 sm:col-span-2">
+                Nearest location
+                <input
+                  value={editForm.nearest_location ?? ""}
+                  onChange={(e) => setEditForm((f) => ({ ...f, nearest_location: e.target.value }))}
+                  placeholder="e.g. near Jamia Masjid"
+                  className={inputClass}
+                />
+              </label>
             </div>
             <div className="mt-5 flex gap-2">
               <button type="button" onClick={() => setEditRow(null)} disabled={editSaving} className="h-9 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300">
@@ -945,9 +1196,20 @@ export default function DealerCustomersList({
                   {ledgerData && ` · Current balance: ${pkr(ledgerData.current_balance)}`}
                 </p>
               </div>
+              <div className="flex items-center gap-2">
+              {ledgerData && (
+                <button
+                  type="button"
+                  onClick={printLedger}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#263142] px-2 text-xs text-slate-200 hover:bg-[#121821]"
+                >
+                  <Printer className="h-3.5 w-3.5" /> Print bill
+                </button>
+              )}
               <button type="button" onClick={() => setLedgerRow(null)} className="text-slate-400 hover:text-white" aria-label="Close">
                 <X className="h-4 w-4" />
               </button>
+              </div>
             </div>
             {ledgerLoading ? (
               <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-blue-500" /></div>
@@ -985,6 +1247,106 @@ export default function DealerCustomersList({
                 </table>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {feeRow && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center" onClick={() => !feeSaving && setFeeRow(null)}>
+          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-t-2xl border border-[#263142] bg-[#0D1117] p-5 sm:rounded-2xl">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-white">Monthly fee</h2>
+              <button type="button" onClick={() => setFeeRow(null)} className="text-slate-400 hover:text-white" aria-label="Close">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mt-1 text-sm text-slate-400">
+              {feeRow.customer_name} · {feeRow.package_name} (package price {pkr(feeRow.package_price ?? feeRow.monthly_price)})
+            </p>
+            <label className="mt-4 block text-xs text-slate-400">
+              Own monthly fee (PKR)
+              <input
+                type="number"
+                min="1"
+                inputMode="numeric"
+                value={feeAmount}
+                onChange={(e) => setFeeAmount(e.target.value)}
+                placeholder="Leave empty for the package price"
+                className={inputClass}
+              />
+            </label>
+            <label className="mt-3 block text-xs text-slate-400">
+              Reason
+              <input value={feeReason} onChange={(e) => setFeeReason(e.target.value)} placeholder="Optional" className={inputClass} />
+            </label>
+            <p className="mt-2 text-[11px] text-slate-500">Applies from the next bill or recharge. Bills already made do not change.</p>
+            <div className="mt-5 flex gap-2">
+              <button type="button" onClick={() => setFeeRow(null)} disabled={feeSaving} className="h-9 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void saveFee()}
+                disabled={feeSaving}
+                className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+              >
+                {feeSaving && <Loader2 className="h-4 w-4 animate-spin" />} Save
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {smsTarget && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center" onClick={() => !smsSending && setSmsTarget(null)}>
+          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-t-2xl border border-[#263142] bg-[#0D1117] p-5 sm:rounded-2xl">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-white">Send SMS</h2>
+              <button type="button" onClick={() => setSmsTarget(null)} className="text-slate-400 hover:text-white" aria-label="Close">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mt-1 text-sm text-slate-400">
+              {smsTarget.kind === "one"
+                ? `To ${smsTarget.row.customer_name} (${smsTarget.row.phone})`
+                : `To ${selectedIds.length} selected customer${selectedIds.length === 1 ? "" : "s"}`}
+            </p>
+            <label className="mt-4 block text-xs text-slate-400">
+              Template
+              <select value={smsTemplateId} onChange={(e) => setSmsTemplateId(e.target.value)} className={inputClass}>
+                <option value="">Write my own message</option>
+                {(smsTemplates ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </label>
+            {smsTemplateId ? (
+              <p className="mt-2 rounded-lg border border-[#1C2431] bg-[#070A0F] p-2 text-xs text-slate-400">
+                {(smsTemplates ?? []).find((t) => t.id === smsTemplateId)?.body}
+              </p>
+            ) : (
+              <label className="mt-3 block text-xs text-slate-400">
+                Message
+                <textarea
+                  value={smsMessage}
+                  onChange={(e) => setSmsMessage(e.target.value)}
+                  rows={4}
+                  maxLength={1000}
+                  className="mt-1 w-full rounded-lg border border-[#263142] bg-[#070A0F] px-3 py-2 text-sm text-slate-200 focus:border-blue-500 focus:outline-none"
+                />
+              </label>
+            )}
+            <div className="mt-5 flex gap-2">
+              <button type="button" onClick={() => setSmsTarget(null)} disabled={smsSending} className="h-9 flex-1 rounded-lg border border-[#263142] text-sm text-slate-300">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void sendSmsNow()}
+                disabled={smsSending || (!smsTemplateId && !smsMessage.trim())}
+                className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-600 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+              >
+                {smsSending && <Loader2 className="h-4 w-4 animate-spin" />} Send
+              </button>
+            </div>
           </div>
         </div>
       )}

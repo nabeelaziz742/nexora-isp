@@ -336,6 +336,17 @@ class Payment(TenantScopedModel):
         related_name="billing_payments_received",
     )
 
+    # Who took the money from the customer (a dealer's collector, say). It can
+    # differ from received_by, the person who entered it. Cash in hand follows
+    # collected_by; old payments were backfilled with received_by.
+    collected_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="billing_payments_collected",
+    )
+
     paid_at = models.DateTimeField()
 
     # Screenshot or PDF of the transfer (JazzCash, Easypaisa, bank slip).

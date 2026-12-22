@@ -397,8 +397,11 @@ def _service_row(service: ServiceAccount, today: date) -> dict:
         "address_line": customer.address_line,
         "city": customer.city,
         "area": customer.area,
+        "nearest_location": customer.nearest_location,
         "package_name": service.internet_package.name,
-        "monthly_price": str(service.internet_package.monthly_price),
+        "monthly_price": str(service.effective_monthly_price),
+        "package_price": str(service.internet_package.monthly_price),
+        "custom_fee": str(service.custom_monthly_price) if service.custom_monthly_price is not None else None,
         "status": service.status,
         "customer_is_active": customer.is_active,
         "billing_mode": "PREPAID" if is_prepaid else "MONTHLY",
@@ -429,7 +432,7 @@ class DealerSummaryView(DealerPortalView):
             paid_at__date__lt=end,
         )
         collected = payments.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
-        by_me = payments.filter(received_by=request.user).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+        by_me = payments.filter(collected_by=request.user).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
         outstanding = Decimal("0.00")
         expiring = 0
         for svc in services:
@@ -484,6 +487,7 @@ class DealerSummaryView(DealerPortalView):
             data["me"]["last_cash_handover"] = last[0] if last else None
             data["dealer"].pop("commission_rate")
             data["dealer"].pop("commission_type")
+            data["me"]["account_number"] = effective_employee.account_number
             data.pop("commission_this_month")
             data.pop("payout")
             if not (rights["can_view_collections"] or rights["can_view_all_collections"]):
@@ -502,6 +506,13 @@ class DealerSummaryView(DealerPortalView):
                     "collected_by_me_this_month",
                 ):
                     data.pop(key, None)
+        else:
+            from customers.dealer_cash import _team_response
+
+            team = _team_response(request.organization, dealer)
+            data["team_cash_in_hand"] = team["total_cash_in_hand"]
+            # The header shows the dealer's own cash, not the team's.
+            data["dealer_cash_in_hand"] = team["dealer_cash_in_hand"]
         return Response(data)
 
 
@@ -578,6 +589,8 @@ class DealerPaymentSerializer(serializers.Serializer):
     reference = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
     notes = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
     paid_at = serializers.CharField(max_length=40, required=False, allow_blank=True, allow_null=True, default=None)
+    # The dealer's employee who took the money; blank means whoever is logged in.
+    collected_by_employee = serializers.UUIDField(required=False, allow_null=True, default=None)
 
 
 class DealerRechargeSerializer(serializers.Serializer):
@@ -585,6 +598,36 @@ class DealerRechargeSerializer(serializers.Serializer):
     payment_method = serializers.ChoiceField(choices=[(m.value, m.label) for m in DEALER_PAYMENT_METHODS])
     reference = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
     paid_at = serializers.CharField(max_length=40, required=False, allow_blank=True, allow_null=True, default=None)
+    collected_by_employee = serializers.UUIDField(required=False, allow_null=True, default=None)
+
+
+def _resolve_collector(request, employee_id):
+    """Who took the money from the customer.
+
+    An employee can only record cash they collected themselves. The dealer
+    (or the ISP office acting as the dealer) can enter it for one of their
+    employees, so it lands in that employee's cash in hand.
+    """
+    acting_employee = None if is_owner_or_admin_impersonation(request) else request.dealer_employee
+    if acting_employee is not None:
+        if employee_id and str(employee_id) != str(acting_employee.id):
+            raise ValidationError({"collected_by_employee": "You can only record money you collected yourself."})
+        return request.user
+    if not employee_id:
+        return request.user
+    employee = (
+        DealerEmployee.objects.for_organization(request.organization)
+        .filter(dealer=request.dealer, id=employee_id)
+        .select_related("membership__user")
+        .first()
+    )
+    if employee is None:
+        raise ValidationError({"collected_by_employee": "This employee was not found."})
+    return employee.membership.user
+
+
+def _person_name(user) -> str:
+    return (user.get_full_name() or user.email) if user else "Office"
 
 
 def _resolve_dealer_paid_at(request, raw_paid_at: str | None) -> tuple[datetime | None, date | None]:
@@ -666,7 +709,11 @@ class DealerCollectPaymentView(DealerPortalView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         paid_at_dt, target_date = _resolve_dealer_paid_at(request, data.get("paid_at"))
-        notes = f"Collected by {_collector_label(request)}. {data['notes']}".strip()
+        collector = _resolve_collector(request, data.get("collected_by_employee"))
+        label = _collector_label(request)
+        if collector.pk != request.user.pk:
+            label = f"{_person_name(collector)}, entered by {label}"
+        notes = f"Collected by {label}. {data['notes']}".strip()
         try:
             payment = record_payment_with_allocations(
                 organization=request.organization,
@@ -677,6 +724,7 @@ class DealerCollectPaymentView(DealerPortalView):
                 reference=data["reference"],
                 notes=notes,
                 paid_at=paid_at_dt,
+                collected_by=collector,
             )
         except BillingDomainError as exc:
             raise ValidationError({"detail": str(exc)}) from exc
@@ -700,6 +748,7 @@ class DealerRechargeView(DealerPortalView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         paid_at_dt, target_date = _resolve_dealer_paid_at(request, data.get("paid_at"))
+        collector = _resolve_collector(request, data.get("collected_by_employee"))
         try:
             result = recharge_service(
                 organization=request.organization,
@@ -710,6 +759,7 @@ class DealerRechargeView(DealerPortalView):
                 reference=data["reference"],
                 notes=f"Recharged by {_collector_label(request)}.",
                 paid_at=paid_at_dt,
+                collected_by=collector,
             )
         except BillingDomainError as exc:
             raise ValidationError({"detail": str(exc)}) from exc
@@ -725,6 +775,50 @@ class DealerRechargeView(DealerPortalView):
             },
             status=status.HTTP_201_CREATED,
         )
+
+
+class DealerCustomFeeSerializer(serializers.Serializer):
+    # Empty: back to the package price.
+    amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("1.00"), required=False, allow_null=True, default=None)
+    reason = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+
+
+class DealerCustomFeeView(DealerPortalView):
+    """Set a connection's own monthly fee, when the ISP allows this dealer to."""
+
+    required_rights = ("can_edit_customers",)
+
+    @transaction.atomic
+    def post(self, request, service_id):
+        if not (request.dealer.allow_custom_fee or is_owner_or_admin_impersonation(request)):
+            raise PermissionDenied("Your ISP has not allowed custom fees for your customers.")
+        service = _get_dealer_service(request, service_id)
+        service = ServiceAccount.objects.select_for_update().select_related("internet_package", "customer").get(pk=service.pk)
+        serializer = DealerCustomFeeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        amount = serializer.validated_data["amount"]
+        if amount is not None and amount == service.internet_package.monthly_price:
+            amount = None
+        previous = service.custom_monthly_price
+        if previous != amount:
+            service.custom_monthly_price = amount
+            service.save(update_fields=["custom_monthly_price", "updated_at"])
+            record_audit_log(
+                organization=request.organization,
+                actor=request.user,
+                action="DEALER_CUSTOM_FEE_SET",
+                resource_type="ServiceAccount",
+                resource_id=str(service.id),
+                metadata={
+                    "dealer_code": request.dealer.dealer_code,
+                    "service_number": service.service_number,
+                    "package_price": str(service.internet_package.monthly_price),
+                    "previous": str(previous) if previous is not None else None,
+                    "new": str(amount) if amount is not None else None,
+                    "reason": serializer.validated_data["reason"].strip(),
+                },
+            )
+        return Response({"service": _service_row(service, timezone.localdate())})
 
 
 class DealerPaymentReverseSerializer(serializers.Serializer):
@@ -803,11 +897,11 @@ class DealerCollectionsView(DealerPortalView):
                 paid_at__date__gte=start,
                 paid_at__date__lt=end,
             )
-            .select_related("service_account__customer", "received_by")
+            .select_related("service_account__customer", "received_by", "collected_by")
             .order_by("-paid_at")
         )
         if not can_see_all_collections:
-            payments = payments.filter(received_by=request.user)
+            payments = payments.filter(collected_by=request.user)
 
         rows = []
         for p in payments[:500]:
@@ -834,8 +928,11 @@ class DealerCollectionsView(DealerPortalView):
                     and not p.is_reversed
                     and (today - paid_date).days <= 7
                 ),
-                "collected_by_me": p.received_by_id == request.user.id,
-                "collected_by": (p.received_by.get_full_name() or p.received_by.email) if p.received_by else "Office",
+                "collected_by_me": p.collected_by_id == request.user.id,
+                "collected_by": _person_name(p.collected_by or p.received_by),
+                "collector_user_id": str(p.collected_by_id or p.received_by_id or ""),
+                "received_by": _person_name(p.received_by),
+                "is_cash": p.payment_method == Payment.Method.CASH,
             })
 
         valid = [row for row in rows if not row["is_reversed"]]
@@ -844,12 +941,21 @@ class DealerCollectionsView(DealerPortalView):
 
         by_person_list = []
         if can_see_all_collections:
-            by_person: dict[str, Decimal] = {}
+            by_person: dict[str, dict] = {}
             for row in valid:
-                by_person[row["collected_by"]] = by_person.get(row["collected_by"], Decimal("0.00")) + Decimal(row["amount"])
+                key = row["collector_user_id"] or row["collected_by"]
+                entry = by_person.setdefault(
+                    key,
+                    {"name": row["collected_by"], "user_id": row["collector_user_id"], "total": Decimal("0.00"), "cash": Decimal("0.00"), "count": 0},
+                )
+                amount = Decimal(row["amount"])
+                entry["total"] += amount
+                entry["count"] += 1
+                if row["is_cash"]:
+                    entry["cash"] += amount
             by_person_list = [
-                {"name": name, "total": str(amount)}
-                for name, amount in sorted(by_person.items(), key=lambda item: -item[1])
+                {**entry, "total": str(entry["total"]), "cash": str(entry["cash"])}
+                for entry in sorted(by_person.values(), key=lambda item: -item["total"])
             ]
 
         payload = {
@@ -932,6 +1038,9 @@ def create_dealer_customer_request(*, organization, dealer: Dealer, actor, data:
         address_line=data["address_line"].strip(),
         city=data["city"].strip(),
         area=data.get("area", "").strip(),
+        nearest_location=data.get("nearest_location", "").strip(),
+        requested_billing_day=data.get("billing_day"),
+        bill_from_this_month=data.get("bill_this_month", True),
         preferred_package=package,
         connection_type=data.get("connection_type") or Inquiry.ConnectionType.FIBER,
         source=Inquiry.Source.DEALER,
@@ -964,6 +1073,11 @@ class DealerCustomerRequestSerializer(serializers.Serializer):
     address_line = serializers.CharField(max_length=500)
     city = serializers.CharField(max_length=100)
     area = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
+    nearest_location = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+    # Day of the month the bill is made (1-28); blank lets the office choose.
+    billing_day = serializers.IntegerField(required=False, allow_null=True, default=None, min_value=1, max_value=28)
+    # Ticked: bill from the month of connection. Not ticked: first bill next month.
+    bill_this_month = serializers.BooleanField(required=False, default=True)
     preferred_package = serializers.UUIDField(required=False, allow_null=True)
     connection_type = serializers.ChoiceField(choices=Inquiry.ConnectionType.choices, required=False)
     # Which of the dealer's employees this customer is tagged to (optional).
@@ -995,6 +1109,9 @@ def _request_row(inquiry: Inquiry) -> dict:
         "full_name": inquiry.full_name,
         "phone": inquiry.phone,
         "area": inquiry.area,
+        "nearest_location": inquiry.nearest_location,
+        "billing_day": inquiry.requested_billing_day,
+        "bill_this_month": inquiry.bill_from_this_month,
         "package_name": inquiry.preferred_package.name if inquiry.preferred_package else "",
         "assigned_employee_id": str(employee.id) if employee else None,
         "assigned_employee_name": (employee_user.get_full_name() or employee_user.email) if employee_user else "",
@@ -1313,6 +1430,17 @@ def _complaint_row(complaint: Complaint) -> dict:
         "created_at": complaint.created_at.isoformat(),
         "resolved_at": complaint.resolved_at.isoformat() if complaint.resolved_at else None,
         "closed_at": complaint.closed_at.isoformat() if complaint.closed_at else None,
+        "charges": [
+            {
+                "id": str(charge.id),
+                "description": charge.description,
+                "quantity": charge.quantity,
+                "amount": str(charge.amount),
+                "settle_mode": charge.settle_mode,
+                "settle_mode_label": charge.get_settle_mode_display(),
+            }
+            for charge in complaint.charges.all()
+        ],
     }
 
 
@@ -1346,6 +1474,7 @@ class DealerComplaintListCreateView(DealerPortalView):
             Complaint.objects.for_organization(request.organization)
             .filter(customer__dealer=request.dealer)
             .select_related("customer", "service_account")
+            .prefetch_related("charges")
             .order_by("-created_at")
         )
         if employee is not None and not employee.can_view_all_customers:
@@ -1512,6 +1641,11 @@ class DealerCompanyInfoSerializer(serializers.Serializer):
     address_line = serializers.CharField(max_length=500, required=False)
     city = serializers.CharField(max_length=150, required=False)
     area = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    billing_mode = serializers.ChoiceField(choices=Dealer.BillingMode.choices, required=False)
+    receipt_header = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    receipt_slug = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    account_details = serializers.CharField(max_length=2000, required=False, allow_blank=True)
+    show_receipt = serializers.BooleanField(required=False)
 
     def validate_phone(self, value):
         cleaned = value.strip()
@@ -1544,6 +1678,13 @@ def _company_info_payload(dealer: Dealer, can_edit: bool) -> dict:
         "city": dealer.city,
         "area": dealer.area,
         "status": dealer.status,
+        "billing_mode": dealer.billing_mode,
+        "allow_billing_mode_change": dealer.allow_billing_mode_change,
+        "allow_custom_fee": dealer.allow_custom_fee,
+        "receipt_header": dealer.receipt_header,
+        "receipt_slug": dealer.receipt_slug,
+        "account_details": dealer.account_details,
+        "show_receipt": dealer.show_receipt,
         "can_edit": can_edit,
     }
 
@@ -1569,7 +1710,13 @@ class DealerCompanyInfoView(DealerPortalView):
         data = serializer.validated_data
         dealer = request.dealer
         changes = {}
-        for field in ("company_name", "phone", "alternate_phone", "email", "address_line", "city", "area"):
+        if "billing_mode" in data and data["billing_mode"] != dealer.billing_mode:
+            if not (dealer.allow_billing_mode_change or is_owner_or_admin_impersonation(request)):
+                raise PermissionDenied("Your ISP has not allowed you to change the billing mode.")
+        for field in (
+            "company_name", "phone", "alternate_phone", "email", "address_line", "city", "area",
+            "billing_mode", "receipt_header", "receipt_slug", "account_details", "show_receipt",
+        ):
             if field in data:
                 new_val = data[field].strip() if isinstance(data[field], str) else data[field]
                 old_val = getattr(dealer, field)

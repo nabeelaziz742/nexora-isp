@@ -33,6 +33,8 @@ export default function DealerCollectionsPage() {
   const [reverseReason, setReverseReason] = useState("");
   const [reverseRef, setReverseRef] = useState("");
   const [reversing, setReversing] = useState(false);
+  // Collector filter from the summary bar ("" = everyone).
+  const [collector, setCollector] = useState("");
 
   const load = useCallback(async (value: string) => {
     setLoading(true);
@@ -112,17 +114,39 @@ export default function DealerCollectionsPage() {
         </div>
       )}
 
-      {data && showAllCollections && data.by_person.length > 1 && (
+      {data && showAllCollections && data.by_person.length > 0 && (
         <div className="mb-4 rounded-xl border border-[#1C2431] bg-[#0D1117] p-3">
-          <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Collected by</p>
-          <ul className="space-y-1">
-            {data.by_person.map((person) => (
-              <li key={person.name} className="flex justify-between text-sm">
-                <span className="text-slate-300">{person.name}</span>
-                <span className="font-semibold text-white">{pkr(person.total)}</span>
-              </li>
-            ))}
-          </ul>
+          <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            Collected by · tap a name to see only their payments
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setCollector("")}
+              className={`rounded-lg border px-3 py-1.5 text-left text-xs ${collector === "" ? "border-blue-500 bg-blue-500/15 text-white" : "border-[#263142] text-slate-300 hover:border-slate-500"}`}
+            >
+              <span className="block font-semibold">Everyone</span>
+              <span className="text-slate-400">{pkr(data.total_collected)}</span>
+            </button>
+            {data.by_person.map((person) => {
+              const key = person.user_id || person.name;
+              const active = collector === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setCollector(active ? "" : key)}
+                  className={`rounded-lg border px-3 py-1.5 text-left text-xs ${active ? "border-blue-500 bg-blue-500/15 text-white" : "border-[#263142] text-slate-300 hover:border-slate-500"}`}
+                >
+                  <span className="block font-semibold">{person.name}</span>
+                  <span className="text-slate-400">
+                    {pkr(person.total)} · {person.count} slip{person.count === 1 ? "" : "s"}
+                    {person.cash !== person.total && ` · cash ${pkr(person.cash)}`}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -134,7 +158,9 @@ export default function DealerCollectionsPage() {
         </div>
       ) : (
         <ul className="divide-y divide-[#1C2431] rounded-xl border border-[#1C2431] bg-[#0D1117]">
-          {data.results.map((row) => (
+          {data.results
+            .filter((row) => !collector || (row.collector_user_id || row.collected_by) === collector)
+            .map((row) => (
             <li key={row.payment_id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -150,6 +176,7 @@ export default function DealerCollectionsPage() {
                   {" · "}{METHOD_LABEL[row.payment_method] ?? row.payment_method}
                   {" · "}{row.payment_number}
                   {row.collected_by_me ? " · by you" : ` · by ${row.collected_by}`}
+                  {row.received_by !== row.collected_by && ` · entered by ${row.received_by}`}
                 </p>
                 {row.is_reversed && row.reversal_reason && (
                   <p className="mt-0.5 text-[11px] text-red-400/90">Reason: {row.reversal_reason}</p>

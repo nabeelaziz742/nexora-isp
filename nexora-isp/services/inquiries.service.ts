@@ -40,6 +40,9 @@ export interface InquiryItem {
   country?: string;
   city: string;
   area: string;
+  nearest_location?: string;
+  requested_billing_day?: number | null;
+  bill_from_this_month?: boolean;
   preferred_package?: string;
   preferred_package_name?: string;
   preferred_package_speed?: number;

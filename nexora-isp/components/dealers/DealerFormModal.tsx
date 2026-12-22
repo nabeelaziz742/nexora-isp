@@ -39,6 +39,9 @@ type FormState = {
   area: string;
   joining_date: string;
   notes: string;
+  billing_mode: "AUTO" | "DATEWISE";
+  allow_billing_mode_change: boolean;
+  allow_custom_fee: boolean;
   commission_type: CommissionType;
   commission_rate_percentage: string;
   parent_dealer: string;
@@ -58,6 +61,9 @@ function initialState(dealer?: DealerItem | null): FormState {
     area: dealer?.area ?? "",
     joining_date: dealer?.joining_date ?? new Date().toISOString().split("T")[0],
     notes: dealer?.notes ?? "",
+    billing_mode: dealer?.billing_mode ?? "AUTO",
+    allow_billing_mode_change: dealer?.allow_billing_mode_change ?? false,
+    allow_custom_fee: dealer?.allow_custom_fee ?? false,
     commission_type: dealer?.commission_type ?? "MONTHLY_SLAB",
     commission_rate_percentage: dealer ? String(Number(dealer.commission_rate_percentage)) : "0",
     parent_dealer: dealer?.parent_dealer ?? "",
@@ -129,6 +135,9 @@ export default function DealerFormModal({
       area: form.area.trim(),
       joining_date: form.joining_date,
       notes: form.notes,
+      billing_mode: form.billing_mode,
+      allow_billing_mode_change: form.allow_billing_mode_change,
+      allow_custom_fee: form.allow_custom_fee,
       parent_dealer: form.parent_dealer || null,
       commission_type: form.commission_type,
       commission_rate_percentage: form.commission_type === "MONTHLY_SLAB" ? 0 : Number(form.commission_rate_percentage) || 0,
@@ -406,6 +415,34 @@ export default function DealerFormModal({
               )}
             </div>
           )}
+
+          <div className="rounded-lg border border-slate-800 p-3">
+            <label className={labelClass}>Billing for this dealer&apos;s new customers</label>
+            <select
+              value={form.billing_mode}
+              onChange={(e) => set("billing_mode", e.target.value as FormState["billing_mode"])}
+              className={inputClass}
+            >
+              <option value="AUTO">Auto bill every month</option>
+              <option value="DATEWISE">Datewise (renew customers, prepaid)</option>
+            </select>
+            <label className="mt-2 flex items-center gap-2 text-xs text-slate-300">
+              <input
+                type="checkbox"
+                checked={form.allow_billing_mode_change}
+                onChange={(e) => set("allow_billing_mode_change", e.target.checked)}
+              />
+              Dealer may change the billing mode
+            </label>
+            <label className="mt-1 flex items-center gap-2 text-xs text-slate-300">
+              <input
+                type="checkbox"
+                checked={form.allow_custom_fee}
+                onChange={(e) => set("allow_custom_fee", e.target.checked)}
+              />
+              Dealer may set a customer&apos;s own monthly fee
+            </label>
+          </div>
 
           <div>
             <label className={labelClass}>Agreement Notes</label>

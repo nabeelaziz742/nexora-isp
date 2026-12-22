@@ -136,6 +136,8 @@ export default function DealerLayout({ children }: { children: React.ReactNode }
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [returningHome, setReturningHome] = useState(false);
   const [jumpBanner, setJumpBanner] = useState<{ viewerLabel: string; returnTo: string } | null>(null);
+  // Header cash: an employee's own cash in hand, or the whole team's for the dealer.
+  const [headerCash, setHeaderCash] = useState<string | null>(null);
 
   useEffect(() => {
     setJumpBanner(getJumpBanner());
@@ -171,6 +173,9 @@ export default function DealerLayout({ children }: { children: React.ReactNode }
             }
           : summary.me;
         setMe(resolvedMe);
+        setHeaderCash(
+          resolvedMe.is_dealer ? (summary.dealer_cash_in_hand ?? null) : (summary.me.cash_in_hand ?? null),
+        );
         setReady(true);
       } catch {
         signOut();
@@ -182,6 +187,24 @@ export default function DealerLayout({ children }: { children: React.ReactNode }
       active = false;
     };
   }, [router]);
+
+  // Keep the header cash current as the user moves between pages.
+  const isDealerUser = me?.is_dealer;
+  useEffect(() => {
+    if (!ready || isDealerUser === undefined) return;
+    let active = true;
+    const request = isDealerUser
+      ? dealerPortalService.getTeamCash().then((res) => res.dealer_cash_in_hand ?? null)
+      : dealerPortalService.getMyCash().then((res) => res.cash_in_hand);
+    request
+      .then((value) => {
+        if (active) setHeaderCash(value);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [ready, isDealerUser, pathname]);
 
   if (!ready || !me) {
     return (
@@ -311,6 +334,16 @@ export default function DealerLayout({ children }: { children: React.ReactNode }
               </div>
             </div>
             <div className="flex items-center gap-1">
+              {headerCash !== null && (
+                <Link
+                  href={me.is_dealer || !me.employee_id ? "/dealer/accounts" : `/dealer/employees/${me.employee_id}`}
+                  title={me.is_dealer ? "Money you hold: collected yourself and received from employees, less what you gave the ISP" : "Money you collected and have not settled with your dealer"}
+                  className="mr-1 flex h-9 items-center gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs text-emerald-300 hover:bg-emerald-500/20"
+                >
+                  <span className="hidden sm:inline">{me.is_dealer ? "Cash in hand" : "To settle"}:</span>
+                  <span className="font-semibold">Rs {Number(headerCash).toLocaleString("en-PK", { maximumFractionDigits: 0 })}</span>
+                </Link>
+              )}
               <ThemeToggle />
               {!isJumped && (
                 <button

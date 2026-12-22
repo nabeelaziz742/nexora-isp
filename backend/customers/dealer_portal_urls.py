@@ -6,7 +6,9 @@ from customers.dealer_accounts import (
     DealerJournalView,
     DealerJournalVoidView,
 )
-from customers.dealer_cash import DealerCashView, DealerEmployeeCashReceivedView
+from customers.dealer_cash import DealerCashView, DealerEmployeeCashReceivedView, DealerEmployeeOpeningBalanceView
+from customers.dealer_charges import DealerComplaintChargeView
+from customers.dealer_khata import DealerEmployeeKhataView
 from customers.dealer_customers import (
     DealerCustomerAssignOptionsView,
     DealerCustomerAssignView,
@@ -43,6 +45,7 @@ from customers.dealer_portal import (
     DealerAreaStatusToggleView,
     DealerCollectionsView,
     DealerCollectPaymentView,
+    DealerCustomFeeView,
     DealerCompanyInfoView,
     DealerComplaintListCreateView,
     DealerComplaintManageView,
@@ -72,10 +75,12 @@ urlpatterns = [
     path("import/history/", DealerCustomerImportHistoryView.as_view(), name="dealer-portal-import-history"),
     path("services/<uuid:service_id>/payments/", DealerCollectPaymentView.as_view(), name="dealer-portal-payment"),
     path("services/<uuid:service_id>/recharge/", DealerRechargeView.as_view(), name="dealer-portal-recharge"),
+    path("services/<uuid:service_id>/fee/", DealerCustomFeeView.as_view(), name="dealer-portal-custom-fee"),
     path("payments/<uuid:payment_id>/reverse/", DealerPaymentReverseView.as_view(), name="dealer-portal-payment-reverse"),
     path("requests/", DealerCustomerRequestView.as_view(), name="dealer-portal-requests"),
     path("requests/<uuid:inquiry_id>/", DealerCustomerRequestManageView.as_view(), name="dealer-portal-request-manage"),
     path("complaints/", DealerComplaintListCreateView.as_view(), name="dealer-portal-complaints"),
+    path("complaints/<uuid:complaint_id>/charges/", DealerComplaintChargeView.as_view(), name="dealer-portal-complaint-charges"),
     path("complaints/<uuid:complaint_id>/manage/", DealerComplaintManageView.as_view(), name="dealer-portal-complaint-manage"),
     path("collections/", DealerCollectionsView.as_view(), name="dealer-portal-collections"),
     path("areas/", DealerAreaListCreateView.as_view(), name="dealer-portal-areas"),
@@ -105,6 +110,16 @@ urlpatterns = [
         "employees/<uuid:employee_id>/cash-received/",
         DealerEmployeeCashReceivedView.as_view(),
         name="dealer-portal-employee-cash-received",
+    ),
+    path(
+        "employees/<uuid:employee_id>/opening-balance/",
+        DealerEmployeeOpeningBalanceView.as_view(),
+        name="dealer-portal-employee-opening-balance",
+    ),
+    path(
+        "employees/<uuid:employee_id>/khata/",
+        DealerEmployeeKhataView.as_view(),
+        name="dealer-portal-employee-khata",
     ),
     path("cash/", DealerCashView.as_view(), name="dealer-portal-cash"),
     path("accounts/", DealerAccountsView.as_view(), name="dealer-portal-accounts"),

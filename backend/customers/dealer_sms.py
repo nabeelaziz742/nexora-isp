@@ -37,7 +37,7 @@ def _render_sms_body(template_body: str, service: ServiceAccount, outstanding: D
         "{name}": customer.full_name,
         "{phone}": customer.phone or "",
         "{package}": service.internet_package.name if service.internet_package_id else "",
-        "{amount}": str(service.internet_package.monthly_price) if service.internet_package_id else "",
+        "{amount}": str(service.effective_monthly_price) if service.internet_package_id else "",
         "{expiry}": service.expiry_date.isoformat() if service.expiry_date else "",
         "{due}": str(outstanding) if outstanding is not None else "",
     }
@@ -57,8 +57,25 @@ def _template_row(tpl: DealerSmsTemplate) -> dict:
     }
 
 
-def _queue_row(item: CommunicationQueue, can_cancel_right: bool) -> dict:
+def _sent_by_names(items) -> dict[str, str]:
+    """Names of the people who sent these messages (dealer portal sends keep
+    the sender in the payload). Messages without one were sent by the system."""
+    from accounts.models import User
+
+    ids = {str((item.payload or {}).get("sent_by_id")) for item in items if (item.payload or {}).get("sent_by_id")}
+    if not ids:
+        return {}
     return {
+        str(user.id): (user.get_full_name() or user.email)
+        for user in User.objects.filter(id__in=ids)
+    }
+
+
+def _queue_row(item: CommunicationQueue, can_cancel_right: bool, names: dict[str, str] | None = None) -> dict:
+    sent_by_id = str((item.payload or {}).get("sent_by_id") or "")
+    return {
+        "sent_by_id": sent_by_id,
+        "sent_by": (names or {}).get(sent_by_id, "") if sent_by_id else "System",
         "id": str(item.id),
         "customer_id": str(item.customer_id),
         "customer_name": item.customer.full_name,
@@ -301,16 +318,23 @@ class DealerSmsSendView(DealerPortalView):
                 "queued": 1,
                 "gateway_connected": provider is not None,
                 "banner": "" if provider is not None else NO_GATEWAY_BANNER,
-                "entry": _queue_row(queue, can_cancel),
+                "entry": _queue_row(queue, can_cancel, {str(request.user.id): request.user.get_full_name() or request.user.email}),
             },
             status=status.HTTP_201_CREATED,
         )
 
 
 class DealerSmsBroadcastSerializer(serializers.Serializer):
-    audience = serializers.ChoiceField(choices=["ALL", "DUE", "EXPIRING"])
+    # SELECTED: only the customers ticked on the Customers page.
+    audience = serializers.ChoiceField(choices=["ALL", "DUE", "EXPIRING", "SELECTED"])
+    customer_ids = serializers.ListField(child=serializers.UUIDField(), required=False, default=list)
     template_id = serializers.UUIDField(required=False, allow_null=True, default=None)
     message = serializers.CharField(max_length=1000, required=False, allow_blank=True, default="")
+
+    def validate(self, attrs):
+        if attrs["audience"] == "SELECTED" and not attrs.get("customer_ids"):
+            raise serializers.ValidationError({"customer_ids": "Select at least one customer."})
+        return attrs
 
 
 class DealerSmsBroadcastView(DealerPortalView):
@@ -328,6 +352,7 @@ class DealerSmsBroadcastView(DealerPortalView):
         services = list(_dealer_services(request).order_by("customer__first_name", "service_number"))
         matched: list[tuple[ServiceAccount, Decimal]] = []
         seen_customer_ids = set()
+        selected_ids = set(data.get("customer_ids") or [])
         for svc in services:
             cust = svc.customer
             if not cust.phone or cust.id in seen_customer_ids:
@@ -336,6 +361,8 @@ class DealerSmsBroadcastView(DealerPortalView):
             if audience == "DUE" and outstanding <= Decimal("0.00"):
                 continue
             if audience == "EXPIRING" and not (svc.expiry_date and (svc.expiry_date - today).days <= 3):
+                continue
+            if audience == "SELECTED" and cust.id not in selected_ids:
                 continue
             seen_customer_ids.add(cust.id)
             matched.append((svc, outstanding))
@@ -418,10 +445,12 @@ class DealerSmsLogView(DealerPortalView):
 
         provider = _active_sms_provider(request.organization)
         can_cancel = employee is None or employee.can_cancel_sms
+        items = list(qs[:300])
+        names = _sent_by_names(items)
         return Response({
             "gateway_connected": provider is not None,
             "banner": "" if provider is not None else NO_GATEWAY_BANNER,
-            "results": [_queue_row(item, can_cancel) for item in qs[:300]],
+            "results": [_queue_row(item, can_cancel, names) for item in items],
         })
 
 
