@@ -497,6 +497,89 @@ class ComplaintSLAPolicy(TenantScopedModel):
         return f"{self.organization.name} - {self.priority} SLA"
 
 
+class ComplaintCharge(TenantScopedModel):
+    """Something fitted while fixing a complaint (a charger, a patch cord) that
+    the customer pays for, either in cash on the spot or with the next bill.
+
+    Either way it is billed as its own invoice, so it shows in the customer's
+    balance and ledger; a cash charge is paid against that invoice at once.
+    """
+
+    class SettleMode(models.TextChoices):
+        CASH_NOW = "CASH_NOW", "Paid now"
+        NEXT_BILL = "NEXT_BILL", "With the next bill"
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+
+    complaint = models.ForeignKey(
+        Complaint,
+        on_delete=models.CASCADE,
+        related_name="charges",
+    )
+
+    description = models.CharField(
+        max_length=255,
+    )
+
+    quantity = models.PositiveIntegerField(
+        default=1,
+    )
+
+    unit_price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+    )
+
+    amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+    )
+
+    settle_mode = models.CharField(
+        max_length=20,
+        choices=SettleMode.choices,
+    )
+
+    invoice = models.ForeignKey(
+        "billing.Invoice",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="complaint_charges",
+    )
+
+    payment = models.ForeignKey(
+        "billing.Payment",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="complaint_charges",
+    )
+
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="complaint_charges_added",
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+    )
+
+    class Meta:
+        db_table = "support_complaint_charge"
+        ordering = ["created_at"]
+
+    def __str__(self):
+        return f"{self.description} x{self.quantity} ({self.amount})"
+
+
 class ComplaintAttachment(TenantScopedModel):
     id = models.UUIDField(
         primary_key=True,

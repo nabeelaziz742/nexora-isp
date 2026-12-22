@@ -567,6 +567,19 @@ export interface DealerComplaintRow {
   created_at: string;
   resolved_at: string | null;
   closed_at: string | null;
+  // Items fitted while fixing it, paid now or with the next bill.
+  charges?: DealerComplaintCharge[];
+}
+
+export interface DealerComplaintCharge {
+  id: string;
+  description: string;
+  quantity: number;
+  amount: string;
+  settle_mode: "CASH_NOW" | "NEXT_BILL";
+  settle_mode_label: string;
+  invoice_number?: string;
+  payment_number?: string;
 }
 
 export interface DealerComplaintCustomerOption {
@@ -949,6 +962,23 @@ export const dealerPortalService = {
 
   getMyCash() {
     return apiRequest<{ cash_in_hand: string; history: DealerCashHandover[] }>("/dealer-portal/cash/");
+  },
+
+  addComplaintCharge(
+    complaintId: string,
+    payload: {
+      description: string;
+      quantity: number;
+      unit_price: string;
+      settle_mode: "CASH_NOW" | "NEXT_BILL";
+      payment_method?: DealerPaymentMethod;
+      collected_by_employee?: string | null;
+    },
+  ) {
+    return apiRequest<{ charge: DealerComplaintCharge }>(`/dealer-portal/complaints/${complaintId}/charges/`, {
+      method: "POST",
+      body: payload,
+    });
   },
 
   setCustomFee(serviceId: string, amount: string | null, reason = "") {

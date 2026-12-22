@@ -7,6 +7,7 @@ from customers.dealer_accounts import (
     DealerJournalVoidView,
 )
 from customers.dealer_cash import DealerCashView, DealerEmployeeCashReceivedView, DealerEmployeeOpeningBalanceView
+from customers.dealer_charges import DealerComplaintChargeView
 from customers.dealer_khata import DealerEmployeeKhataView
 from customers.dealer_customers import (
     DealerCustomerAssignOptionsView,
@@ -79,6 +80,7 @@ urlpatterns = [
     path("requests/", DealerCustomerRequestView.as_view(), name="dealer-portal-requests"),
     path("requests/<uuid:inquiry_id>/", DealerCustomerRequestManageView.as_view(), name="dealer-portal-request-manage"),
     path("complaints/", DealerComplaintListCreateView.as_view(), name="dealer-portal-complaints"),
+    path("complaints/<uuid:complaint_id>/charges/", DealerComplaintChargeView.as_view(), name="dealer-portal-complaint-charges"),
     path("complaints/<uuid:complaint_id>/manage/", DealerComplaintManageView.as_view(), name="dealer-portal-complaint-manage"),
     path("collections/", DealerCollectionsView.as_view(), name="dealer-portal-collections"),
     path("areas/", DealerAreaListCreateView.as_view(), name="dealer-portal-areas"),

@@ -1430,6 +1430,17 @@ def _complaint_row(complaint: Complaint) -> dict:
         "created_at": complaint.created_at.isoformat(),
         "resolved_at": complaint.resolved_at.isoformat() if complaint.resolved_at else None,
         "closed_at": complaint.closed_at.isoformat() if complaint.closed_at else None,
+        "charges": [
+            {
+                "id": str(charge.id),
+                "description": charge.description,
+                "quantity": charge.quantity,
+                "amount": str(charge.amount),
+                "settle_mode": charge.settle_mode,
+                "settle_mode_label": charge.get_settle_mode_display(),
+            }
+            for charge in complaint.charges.all()
+        ],
     }
 
 
@@ -1463,6 +1474,7 @@ class DealerComplaintListCreateView(DealerPortalView):
             Complaint.objects.for_organization(request.organization)
             .filter(customer__dealer=request.dealer)
             .select_related("customer", "service_account")
+            .prefetch_related("charges")
             .order_by("-created_at")
         )
         if employee is not None and not employee.can_view_all_customers:
