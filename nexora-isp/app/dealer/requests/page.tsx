@@ -28,6 +28,8 @@ const EMPTY: DealerRequestPayload = {
   nearest_location: "",
   billing_day: null,
   bill_this_month: true,
+  monthly_amount: "",
+  monthly_discount: "",
   preferred_package: "",
   assigned_employee: "",
   notes: "",
@@ -52,6 +54,21 @@ export default function DealerRequestsPage() {
   const [saving, setSaving] = useState(false);
   const [updatingId, setUpdatingId] = useState("");
   const [error, setError] = useState("");
+  // Discounts lower the ISP's bill, so the field shows only when the ISP allows it.
+  const [canDiscount, setCanDiscount] = useState(Boolean(me.is_owner_impersonation));
+
+  useEffect(() => {
+    dealerPortalService
+      .getCompanyInfo()
+      .then((info) => setCanDiscount(info.allow_custom_fee || Boolean(me.is_owner_impersonation)))
+      .catch(() => undefined);
+  }, [me.is_owner_impersonation]);
+
+  const chosenPackage = packages.find((p) => p.id === form.preferred_package);
+  const amountValue = Number(form.monthly_amount || chosenPackage?.monthly_price || 0);
+  const discountValue = Number(form.monthly_discount || 0);
+  const totalValue = amountValue - discountValue;
+  const discountTooBig = Boolean(amountValue && discountValue >= amountValue);
 
   const load = useCallback(async () => {
     try {
@@ -84,6 +101,8 @@ export default function DealerRequestsPage() {
       const row = await dealerPortalService.createRequest({
         ...form,
         preferred_package: form.preferred_package || null,
+        monthly_amount: canDiscount && form.monthly_amount ? form.monthly_amount : null,
+        monthly_discount: canDiscount && form.monthly_discount ? form.monthly_discount : null,
         assigned_employee: form.assigned_employee || null,
       });
       toast.success(`Sent to the office as ${row.inquiry_number}. They will install the connection.`);
@@ -205,7 +224,18 @@ export default function DealerRequestsPage() {
           </label>
           <label className="text-xs text-slate-400">
             Package
-            <select value={form.preferred_package ?? ""} onChange={(e) => set("preferred_package", e.target.value)} className={inputClass}>
+            <select
+              value={form.preferred_package ?? ""}
+              onChange={(e) => {
+                const picked = packages.find((p) => p.id === e.target.value);
+                setForm((current) => ({
+                  ...current,
+                  preferred_package: e.target.value,
+                  monthly_amount: picked ? String(Number(picked.monthly_price)) : "",
+                }));
+              }}
+              className={inputClass}
+            >
               <option value="">Not decided</option>
               {packages.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -214,6 +244,48 @@ export default function DealerRequestsPage() {
               ))}
             </select>
           </label>
+          {canDiscount && (
+            <>
+              <label className="text-xs text-slate-400">
+                Package amount (PKR / month)
+                <input
+                  type="number"
+                  min="1"
+                  inputMode="numeric"
+                  value={form.monthly_amount ?? ""}
+                  onChange={(e) => set("monthly_amount", e.target.value)}
+                  disabled={!chosenPackage}
+                  placeholder={chosenPackage ? String(Number(chosenPackage.monthly_price)) : "Choose a package first"}
+                  className={inputClass}
+                />
+              </label>
+              <label className="text-xs text-slate-400">
+                Discount (PKR / month)
+                <input
+                  type="number"
+                  min="0"
+                  inputMode="numeric"
+                  value={form.monthly_discount ?? ""}
+                  onChange={(e) => set("monthly_discount", e.target.value)}
+                  placeholder="0"
+                  className={inputClass}
+                />
+              </label>
+              <div className="rounded-lg border border-[#263142] bg-[#070A0F] px-3 py-2 text-xs sm:col-span-2">
+                {discountTooBig ? (
+                  <span className="text-red-400">Discount must be less than the package amount.</span>
+                ) : (
+                  <span className="text-slate-400">
+                    Monthly bill (amount − discount):{" "}
+                    <span className="text-base font-bold text-white">
+                      PKR {(amountValue ? totalValue : 0).toLocaleString("en-PK", { maximumFractionDigits: 0 })}
+                    </span>
+                    {" "}every month
+                  </span>
+                )}
+              </div>
+            </>
+          )}
           <label className="text-xs text-slate-400">
             Billing date
             <select
@@ -294,6 +366,8 @@ export default function DealerRequestsPage() {
                     {row.phone}{row.area ? ` · ${row.area}` : ""}{row.nearest_location ? ` (${row.nearest_location})` : ""}
                     {row.package_name ? ` · ${row.package_name}` : ""}
                     {row.bill_this_month === false ? " · first bill next month" : ""}
+                    {row.monthly_amount ? ` · amount PKR ${Number(row.monthly_amount).toLocaleString("en-PK")}` : ""}
+                    {row.monthly_discount ? ` · PKR ${Number(row.monthly_discount).toLocaleString("en-PK")} off monthly` : ""}
                   </p>
                   <p className="text-[11px] text-slate-500">
                     {row.inquiry_number} · {new Date(row.created_at).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}

@@ -501,6 +501,8 @@ export interface DealerRequestRow {
   nearest_location?: string;
   billing_day?: number | null;
   bill_this_month?: boolean;
+  monthly_amount?: string | null;
+  monthly_discount?: string | null;
   package_name: string;
   assigned_employee_id?: string | null;
   assigned_employee_name?: string;
@@ -524,6 +526,9 @@ export interface DealerRequestPayload {
   billing_day?: number | null;
   // true: bill from this month. false: first bill next month.
   bill_this_month?: boolean;
+  // Monthly amount for the package (empty: package price) and PKR off it every month (when the ISP allows it).
+  monthly_amount?: string | null;
+  monthly_discount?: string | null;
   preferred_package?: string | null;
   assigned_employee?: string | null;
   notes?: string;
