@@ -28,6 +28,7 @@ const EMPTY: DealerRequestPayload = {
   nearest_location: "",
   billing_day: null,
   bill_this_month: true,
+  monthly_discount: "",
   preferred_package: "",
   assigned_employee: "",
   notes: "",
@@ -52,6 +53,19 @@ export default function DealerRequestsPage() {
   const [saving, setSaving] = useState(false);
   const [updatingId, setUpdatingId] = useState("");
   const [error, setError] = useState("");
+  // Discounts lower the ISP's bill, so the field shows only when the ISP allows it.
+  const [canDiscount, setCanDiscount] = useState(Boolean(me.is_owner_impersonation));
+
+  useEffect(() => {
+    dealerPortalService
+      .getCompanyInfo()
+      .then((info) => setCanDiscount(info.allow_custom_fee || Boolean(me.is_owner_impersonation)))
+      .catch(() => undefined);
+  }, [me.is_owner_impersonation]);
+
+  const chosenPackage = packages.find((p) => p.id === form.preferred_package);
+  const discountValue = Number(form.monthly_discount || 0);
+  const discountTooBig = Boolean(chosenPackage && discountValue >= Number(chosenPackage.monthly_price));
 
   const load = useCallback(async () => {
     try {
@@ -84,6 +98,7 @@ export default function DealerRequestsPage() {
       const row = await dealerPortalService.createRequest({
         ...form,
         preferred_package: form.preferred_package || null,
+        monthly_discount: canDiscount && form.monthly_discount ? form.monthly_discount : null,
         assigned_employee: form.assigned_employee || null,
       });
       toast.success(`Sent to the office as ${row.inquiry_number}. They will install the connection.`);
@@ -214,6 +229,27 @@ export default function DealerRequestsPage() {
               ))}
             </select>
           </label>
+          {canDiscount && (
+            <label className="text-xs text-slate-400">
+              Discount per month (PKR)
+              <input
+                type="number"
+                min="0"
+                inputMode="numeric"
+                value={form.monthly_discount ?? ""}
+                onChange={(e) => set("monthly_discount", e.target.value)}
+                placeholder="e.g. 200"
+                className={inputClass}
+              />
+              <span className={`mt-1 block text-[11px] ${discountTooBig ? "text-red-400" : "text-slate-500"}`}>
+                {discountTooBig
+                  ? "Discount must be less than the package price."
+                  : chosenPackage && discountValue > 0
+                    ? `Monthly bill: PKR ${(Number(chosenPackage.monthly_price) - discountValue).toLocaleString("en-PK", { maximumFractionDigits: 0 })} (every month)`
+                    : "Taken off every monthly bill."}
+              </span>
+            </label>
+          )}
           <label className="text-xs text-slate-400">
             Billing date
             <select
@@ -294,6 +330,7 @@ export default function DealerRequestsPage() {
                     {row.phone}{row.area ? ` · ${row.area}` : ""}{row.nearest_location ? ` (${row.nearest_location})` : ""}
                     {row.package_name ? ` · ${row.package_name}` : ""}
                     {row.bill_this_month === false ? " · first bill next month" : ""}
+                    {row.monthly_discount ? ` · PKR ${Number(row.monthly_discount).toLocaleString("en-PK")} off monthly` : ""}
                   </p>
                   <p className="text-[11px] text-slate-500">
                     {row.inquiry_number} · {new Date(row.created_at).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}

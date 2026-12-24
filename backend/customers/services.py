@@ -280,6 +280,8 @@ def activate_customer_service(
     billing_cycle: str = BillingProfile.BillingCycle.MONTHLY,
     # False: no bill for the month of connection; the first bill is next month.
     bill_first_month: bool = True,
+    # This connection's own monthly fee (package price less a discount), if any.
+    custom_monthly_price=None,
     sms_enabled: bool = True,
     whatsapp_enabled: bool = True,
     network_node_id=None,
@@ -410,6 +412,7 @@ def activate_customer_service(
         # A prepaid service is usable on its activation day; the first
         # recharge extends it, otherwise the nightly expiry run suspends it.
         expiry_date=timezone.localdate() if is_prepaid else None,
+        custom_monthly_price=custom_monthly_price,
     )
 
     network_assignment = None
@@ -497,7 +500,7 @@ def activate_customer_service(
         prorated_description = None
         if active_days < total_cycle_days:
             prorated_amount = (
-                internet_package.monthly_price
+                service_account.effective_monthly_price
                 * Decimal(active_days)
                 / Decimal(total_cycle_days)
             ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -613,6 +616,19 @@ def convert_inquiry_to_customer(
     if not pkg_id:
         raise InquiryDomainError("An internet package must be selected for conversion.")
 
+    # A dealer's monthly discount becomes the connection's own fee.
+    custom_monthly_price = None
+    discount = inquiry.requested_monthly_discount or Decimal("0.00")
+    if discount > 0:
+        package = InternetPackage.objects.for_organization(organization).filter(id=pkg_id).first()
+        if package is None:
+            raise InquiryDomainError("Selected internet package was not found.")
+        custom_monthly_price = package.monthly_price - discount
+        if custom_monthly_price < Decimal("1.00"):
+            raise InquiryDomainError(
+                f"The dealer's discount (PKR {discount}) is not less than the package price (PKR {package.monthly_price})."
+            )
+
     result = activate_customer_service(
         organization=organization,
         actor=actor,
@@ -635,6 +651,7 @@ def convert_inquiry_to_customer(
         # A bill is due on or after the day it is made: a week later by default.
         due_day=due_day if due_day >= resolved_billing_day else min(resolved_billing_day + 7, 28),
         bill_first_month=inquiry.bill_from_this_month,
+        custom_monthly_price=custom_monthly_price,
         # A dealer on datewise billing gets renew (prepaid) customers.
         billing_cycle=(
             BillingProfile.BillingCycle.PREPAID

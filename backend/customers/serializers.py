@@ -688,6 +688,7 @@ class InquirySerializer(serializers.ModelSerializer):
             "nearest_location",
             "requested_billing_day",
             "bill_from_this_month",
+            "requested_monthly_discount",
             "preferred_package",
             "preferred_package_name",
             "preferred_package_speed",
@@ -718,6 +719,7 @@ class InquirySerializer(serializers.ModelSerializer):
             # Set by the dealer's request; the office changes the day on conversion.
             "requested_billing_day",
             "bill_from_this_month",
+            "requested_monthly_discount",
         ]
 
     def get_assigned_staff_name(self, obj):

@@ -1177,6 +1177,12 @@ export default function InquiriesPage() {
               <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400 space-y-1">
                 <p className="font-semibold text-slate-200">What happens upon conversion:</p>
                 <p>• A permanent Customer and Service Account record is created.</p>
+                {selectedInquiry?.requested_monthly_discount && Number(selectedInquiry.requested_monthly_discount) > 0 && (
+                  <p>
+                    • <strong className="text-amber-300">Dealer discount: PKR {Number(selectedInquiry.requested_monthly_discount).toLocaleString("en-PK")} off every month</strong>
+                    {" "}(the connection is billed the package price less this).
+                  </p>
+                )}
                 {selectedInquiry?.bill_from_this_month === false ? (
                   <p>
                     • <strong className="text-amber-300">No bill this month</strong> (asked by the dealer). The first bill

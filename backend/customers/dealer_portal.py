@@ -981,7 +981,7 @@ class DealerCollectionsView(DealerPortalView):
 # Converting it keeps the dealer on the new customer.
 
 @transaction.atomic
-def create_dealer_customer_request(*, organization, dealer: Dealer, actor, data: dict) -> Inquiry:
+def create_dealer_customer_request(*, organization, dealer: Dealer, actor, data: dict, impersonation: bool = False) -> Inquiry:
     organization = _lock_organization_for_numbering(organization=organization)
     phone = data["phone"].strip()
     open_duplicate = (
@@ -1027,6 +1027,14 @@ def create_dealer_customer_request(*, organization, dealer: Dealer, actor, data:
         if package is None:
             raise ValidationError({"preferred_package": "Selected package is not available."})
 
+    # A monthly discount lowers what the ISP bills, so it needs the ISP's leave.
+    discount = data.get("monthly_discount") or Decimal("0.00")
+    if discount > 0:
+        if not (dealer.allow_custom_fee or impersonation):
+            raise ValidationError({"monthly_discount": "Your ISP has not allowed discounts for your customers."})
+        if package is not None and discount >= package.monthly_price:
+            raise ValidationError({"monthly_discount": "Discount must be less than the package price."})
+
     inquiry = Inquiry.objects.create(
         organization=organization,
         inquiry_number=generate_inquiry_number(organization=organization),
@@ -1041,6 +1049,7 @@ def create_dealer_customer_request(*, organization, dealer: Dealer, actor, data:
         nearest_location=data.get("nearest_location", "").strip(),
         requested_billing_day=data.get("billing_day"),
         bill_from_this_month=data.get("bill_this_month", True),
+        requested_monthly_discount=discount or None,
         preferred_package=package,
         connection_type=data.get("connection_type") or Inquiry.ConnectionType.FIBER,
         source=Inquiry.Source.DEALER,
@@ -1078,6 +1087,10 @@ class DealerCustomerRequestSerializer(serializers.Serializer):
     billing_day = serializers.IntegerField(required=False, allow_null=True, default=None, min_value=1, max_value=28)
     # Ticked: bill from the month of connection. Not ticked: first bill next month.
     bill_this_month = serializers.BooleanField(required=False, default=True)
+    # PKR off the package price on every monthly bill (needs the ISP's leave).
+    monthly_discount = serializers.DecimalField(
+        max_digits=12, decimal_places=2, min_value=Decimal("0.00"), required=False, allow_null=True, default=None
+    )
     preferred_package = serializers.UUIDField(required=False, allow_null=True)
     connection_type = serializers.ChoiceField(choices=Inquiry.ConnectionType.choices, required=False)
     # Which of the dealer's employees this customer is tagged to (optional).
@@ -1112,6 +1125,7 @@ def _request_row(inquiry: Inquiry) -> dict:
         "nearest_location": inquiry.nearest_location,
         "billing_day": inquiry.requested_billing_day,
         "bill_this_month": inquiry.bill_from_this_month,
+        "monthly_discount": str(inquiry.requested_monthly_discount) if inquiry.requested_monthly_discount else None,
         "package_name": inquiry.preferred_package.name if inquiry.preferred_package else "",
         "assigned_employee_id": str(employee.id) if employee else None,
         "assigned_employee_name": (employee_user.get_full_name() or employee_user.email) if employee_user else "",
@@ -1169,6 +1183,7 @@ class DealerCustomerRequestView(DealerPortalView):
             dealer=request.dealer,
             actor=request.user,
             data=serializer.validated_data,
+            impersonation=is_owner_or_admin_impersonation(request),
         )
         return Response(_request_row(inquiry), status=status.HTTP_201_CREATED)
 

@@ -43,6 +43,7 @@ export interface InquiryItem {
   nearest_location?: string;
   requested_billing_day?: number | null;
   bill_from_this_month?: boolean;
+  requested_monthly_discount?: string | null;
   preferred_package?: string;
   preferred_package_name?: string;
   preferred_package_speed?: number;
