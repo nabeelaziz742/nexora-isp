@@ -28,6 +28,7 @@ const EMPTY: DealerRequestPayload = {
   nearest_location: "",
   billing_day: null,
   bill_this_month: true,
+  monthly_amount: "",
   monthly_discount: "",
   preferred_package: "",
   assigned_employee: "",
@@ -64,8 +65,10 @@ export default function DealerRequestsPage() {
   }, [me.is_owner_impersonation]);
 
   const chosenPackage = packages.find((p) => p.id === form.preferred_package);
+  const amountValue = Number(form.monthly_amount || chosenPackage?.monthly_price || 0);
   const discountValue = Number(form.monthly_discount || 0);
-  const discountTooBig = Boolean(chosenPackage && discountValue >= Number(chosenPackage.monthly_price));
+  const totalValue = amountValue - discountValue;
+  const discountTooBig = Boolean(amountValue && discountValue >= amountValue);
 
   const load = useCallback(async () => {
     try {
@@ -98,6 +101,7 @@ export default function DealerRequestsPage() {
       const row = await dealerPortalService.createRequest({
         ...form,
         preferred_package: form.preferred_package || null,
+        monthly_amount: canDiscount && form.monthly_amount ? form.monthly_amount : null,
         monthly_discount: canDiscount && form.monthly_discount ? form.monthly_discount : null,
         assigned_employee: form.assigned_employee || null,
       });
@@ -220,7 +224,18 @@ export default function DealerRequestsPage() {
           </label>
           <label className="text-xs text-slate-400">
             Package
-            <select value={form.preferred_package ?? ""} onChange={(e) => set("preferred_package", e.target.value)} className={inputClass}>
+            <select
+              value={form.preferred_package ?? ""}
+              onChange={(e) => {
+                const picked = packages.find((p) => p.id === e.target.value);
+                setForm((current) => ({
+                  ...current,
+                  preferred_package: e.target.value,
+                  monthly_amount: picked ? String(Number(picked.monthly_price)) : "",
+                }));
+              }}
+              className={inputClass}
+            >
               <option value="">Not decided</option>
               {packages.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -230,25 +245,46 @@ export default function DealerRequestsPage() {
             </select>
           </label>
           {canDiscount && (
-            <label className="text-xs text-slate-400">
-              Discount per month (PKR)
-              <input
-                type="number"
-                min="0"
-                inputMode="numeric"
-                value={form.monthly_discount ?? ""}
-                onChange={(e) => set("monthly_discount", e.target.value)}
-                placeholder="e.g. 200"
-                className={inputClass}
-              />
-              <span className={`mt-1 block text-[11px] ${discountTooBig ? "text-red-400" : "text-slate-500"}`}>
-                {discountTooBig
-                  ? "Discount must be less than the package price."
-                  : chosenPackage && discountValue > 0
-                    ? `Monthly bill: PKR ${(Number(chosenPackage.monthly_price) - discountValue).toLocaleString("en-PK", { maximumFractionDigits: 0 })} (every month)`
-                    : "Taken off every monthly bill."}
-              </span>
-            </label>
+            <>
+              <label className="text-xs text-slate-400">
+                Package amount (PKR / month)
+                <input
+                  type="number"
+                  min="1"
+                  inputMode="numeric"
+                  value={form.monthly_amount ?? ""}
+                  onChange={(e) => set("monthly_amount", e.target.value)}
+                  disabled={!chosenPackage}
+                  placeholder={chosenPackage ? String(Number(chosenPackage.monthly_price)) : "Choose a package first"}
+                  className={inputClass}
+                />
+              </label>
+              <label className="text-xs text-slate-400">
+                Discount (PKR / month)
+                <input
+                  type="number"
+                  min="0"
+                  inputMode="numeric"
+                  value={form.monthly_discount ?? ""}
+                  onChange={(e) => set("monthly_discount", e.target.value)}
+                  placeholder="0"
+                  className={inputClass}
+                />
+              </label>
+              <div className="rounded-lg border border-[#263142] bg-[#070A0F] px-3 py-2 text-xs sm:col-span-2">
+                {discountTooBig ? (
+                  <span className="text-red-400">Discount must be less than the package amount.</span>
+                ) : (
+                  <span className="text-slate-400">
+                    Monthly bill (amount − discount):{" "}
+                    <span className="text-base font-bold text-white">
+                      PKR {(amountValue ? totalValue : 0).toLocaleString("en-PK", { maximumFractionDigits: 0 })}
+                    </span>
+                    {" "}every month
+                  </span>
+                )}
+              </div>
+            </>
           )}
           <label className="text-xs text-slate-400">
             Billing date
@@ -330,6 +366,7 @@ export default function DealerRequestsPage() {
                     {row.phone}{row.area ? ` · ${row.area}` : ""}{row.nearest_location ? ` (${row.nearest_location})` : ""}
                     {row.package_name ? ` · ${row.package_name}` : ""}
                     {row.bill_this_month === false ? " · first bill next month" : ""}
+                    {row.monthly_amount ? ` · amount PKR ${Number(row.monthly_amount).toLocaleString("en-PK")}` : ""}
                     {row.monthly_discount ? ` · PKR ${Number(row.monthly_discount).toLocaleString("en-PK")} off monthly` : ""}
                   </p>
                   <p className="text-[11px] text-slate-500">

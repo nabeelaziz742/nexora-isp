@@ -179,6 +179,7 @@ export default function InquiryDetailPage() {
                 <span className="text-slate-300">
                   {inquiry.requested_billing_day ? `Day ${inquiry.requested_billing_day} · ` : ""}
                   {inquiry.bill_from_this_month === false ? "First bill next month" : "Bill from this month"}
+                  {inquiry.requested_monthly_amount ? ` · Amount PKR ${Number(inquiry.requested_monthly_amount).toLocaleString("en-PK")}` : ""}
                   {inquiry.requested_monthly_discount && Number(inquiry.requested_monthly_discount) > 0
                     ? ` · PKR ${Number(inquiry.requested_monthly_discount).toLocaleString("en-PK")} off every month`
                     : ""}

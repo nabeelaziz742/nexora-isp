@@ -616,18 +616,21 @@ def convert_inquiry_to_customer(
     if not pkg_id:
         raise InquiryDomainError("An internet package must be selected for conversion.")
 
-    # A dealer's monthly discount becomes the connection's own fee.
+    # The dealer's amount less their discount becomes the connection's own fee.
     custom_monthly_price = None
     discount = inquiry.requested_monthly_discount or Decimal("0.00")
-    if discount > 0:
+    if inquiry.requested_monthly_amount or discount > 0:
         package = InternetPackage.objects.for_organization(organization).filter(id=pkg_id).first()
         if package is None:
             raise InquiryDomainError("Selected internet package was not found.")
-        custom_monthly_price = package.monthly_price - discount
+        base = inquiry.requested_monthly_amount or package.monthly_price
+        custom_monthly_price = base - discount
         if custom_monthly_price < Decimal("1.00"):
             raise InquiryDomainError(
-                f"The dealer's discount (PKR {discount}) is not less than the package price (PKR {package.monthly_price})."
+                f"The dealer's discount (PKR {discount}) is not less than the amount (PKR {base})."
             )
+        if custom_monthly_price == package.monthly_price:
+            custom_monthly_price = None
 
     result = activate_customer_service(
         organization=organization,

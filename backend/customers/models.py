@@ -914,7 +914,14 @@ class Inquiry(TenantScopedModel):
     bill_from_this_month = models.BooleanField(
         default=True,
     )
-    # Monthly discount the dealer agreed (PKR off the package price, every bill).
+    # Monthly amount the dealer typed for the package (empty: the package price).
+    requested_monthly_amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
+    # Monthly discount the dealer agreed (PKR off that amount, every bill).
     requested_monthly_discount = models.DecimalField(
         max_digits=12,
         decimal_places=2,
