@@ -408,15 +408,27 @@ def evaluate_restoration_eligibility(service_account: ServiceAccount) -> tuple[b
     ]:
         return False, Decimal("0.00"), "Service is not suspended"
 
-    total_outstanding, _, _ = calculate_service_outstanding(service_account)
+    total_outstanding, invoices_snapshot, _ = calculate_service_outstanding(service_account)
 
     if policy.restore_on_partial_payment:
         return True, total_outstanding, "Eligible under partial payment restoration policy"
 
-    if total_outstanding <= policy.minimum_outstanding_amount or total_outstanding <= Decimal("0.00"):
-        return True, total_outstanding, "Outstanding balance fully cleared"
+    # Only bills that are already due keep a service suspended. A bill whose due
+    # date has not come yet (e.g. next month's invoice) must not block restoration.
+    today = timezone.localdate()
+    due_outstanding = sum(
+        (
+            Decimal(item["outstanding_amount"])
+            for item in invoices_snapshot
+            if date.fromisoformat(item["due_date"]) <= today
+        ),
+        Decimal("0.00"),
+    )
 
-    return False, total_outstanding, f"Remaining balance of PKR {total_outstanding} exceeds threshold"
+    if due_outstanding <= policy.minimum_outstanding_amount or due_outstanding <= Decimal("0.00"):
+        return True, due_outstanding, "Due balance fully cleared"
+
+    return False, due_outstanding, f"Remaining due balance of PKR {due_outstanding} exceeds threshold"
 
 
 @transaction.atomic

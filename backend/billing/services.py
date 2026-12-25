@@ -286,6 +286,9 @@ def generate_service_invoice(
     if not billing_profile.is_active:
         raise BillingDomainError("Billing profile is inactive.")
 
+    # A cancelled invoice does not block a corrected one for the same month.
+    # (The monthly run still skips cancelled months, so a waived month is not
+    # billed again by accident.)
     duplicate_invoice_exists = (
         Invoice.objects
         .for_organization(organization)
@@ -294,6 +297,7 @@ def generate_service_invoice(
             billing_period_start=billing_period_start,
             billing_period_end=billing_period_end,
         )
+        .exclude(status=Invoice.Status.CANCELLED)
         .exists()
     )
 
