@@ -34,17 +34,17 @@ class SMSProvider(BaseCommunicationProvider):
 
     @staticmethod
     def _base_url(provider) -> str:
-        return (provider.api_url or TEXTBEE_DEFAULT_URL).rstrip("/")
+        return (getattr(provider, "api_url", "") or TEXTBEE_DEFAULT_URL).rstrip("/")
 
     @staticmethod
     def _headers(provider) -> dict:
-        return {"x-api-key": provider.access_token, "Content-Type": "application/json"}
+        return {"x-api-key": getattr(provider, "access_token", ""), "Content-Type": "application/json"}
 
     def is_configured(self, *, provider):
-        return bool(provider.is_connected and provider.access_token)
+        return bool(getattr(provider, "is_connected", False) and getattr(provider, "access_token", ""))
 
     def health_check(self, *, provider):
-        if not provider.access_token:
+        if not getattr(provider, "access_token", ""):
             return {"success": False, "message": "SMS API key is required."}
         try:
             response = requests.get(
@@ -74,7 +74,7 @@ class SMSProvider(BaseCommunicationProvider):
         }
 
     def send(self, *, recipient, subject="", message="", provider, template_message=None):
-        if not provider.access_token:
+        if not getattr(provider, "access_token", ""):
             return {
                 "success": False,
                 "provider_message_id": "",
@@ -94,8 +94,9 @@ class SMSProvider(BaseCommunicationProvider):
             }
 
         payload = {"recipients": [normalize_pk_number(recipient)], "message": message}
-        if provider.phone_number_id:
-            payload["deviceId"] = provider.phone_number_id
+        device_id = getattr(provider, "phone_number_id", "")
+        if device_id:
+            payload["deviceId"] = device_id
 
         try:
             response = requests.post(

@@ -124,6 +124,8 @@ class Invoice(TenantScopedModel):
                     "billing_period_start",
                     "billing_period_end",
                 ],
+                # A cancelled invoice frees its month so a corrected bill can be issued.
+                condition=~models.Q(status="CANCELLED"),
                 name="unique_service_billing_period",
             ),
             models.CheckConstraint(
