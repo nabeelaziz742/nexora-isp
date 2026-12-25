@@ -22,7 +22,6 @@ from billing.models import (
     PromiseToPay,
 )
 from billing.automation import (
-    process_fully_paid_invoice_lifecycle,
     queue_invoice_generated_notification,
 )
 from customers.models import (
@@ -484,6 +483,41 @@ def generate_monthly_invoices(
     )
 
 
+def auto_restore_after_payment(*, organization, service_account, payment, actor=None) -> None:
+    """Restore a suspended service after a payment when the suspension policy allows it.
+
+    Used by every payment path so office invoice payments, allocated payments,
+    dealer collections and recharges all follow the same rule. With a router
+    assignment the restore is queued (RESTORE_PENDING); without one the service
+    becomes ACTIVE straight away. Errors are logged and never block the payment.
+    """
+    try:
+        from customers.suspension_services import (
+            evaluate_restoration_eligibility,
+            execute_service_restoration,
+            get_or_create_suspension_policy,
+        )
+        service_account.refresh_from_db(fields=["status"])
+        policy = get_or_create_suspension_policy(organization)
+        if policy.auto_restoration_enabled and service_account.status in [
+            ServiceAccount.Status.SUSPENDED_NON_PAYMENT,
+            ServiceAccount.Status.RESTORE_PENDING,
+        ]:
+            is_eligible, _, _ = evaluate_restoration_eligibility(service_account)
+            if is_eligible:
+                # Savepoint: a failed restore must never roll back the payment.
+                with transaction.atomic():
+                    execute_service_restoration(
+                        service_account=service_account,
+                        trigger_type="PAYMENT_TRIGGERED",
+                        reason=f"Automatic restoration upon verified payment {payment.payment_number}",
+                        actor=actor,
+                        linked_payment=payment,
+                    )
+    except Exception:
+        logger.exception("Error checking auto-restoration for %s", service_account.service_number)
+
+
 @transaction.atomic
 def record_invoice_payment(
     *,
@@ -593,11 +627,14 @@ def record_invoice_payment(
             },
         )
 
-        process_fully_paid_invoice_lifecycle(
-            organization=organization,
-            invoice=invoice,
-            actor=actor,
-        )
+    # Same restore rule as record_payment_with_allocations: follows the
+    # suspension policy and works with or without a router assignment.
+    auto_restore_after_payment(
+        organization=organization,
+        service_account=invoice.service_account,
+        payment=payment,
+        actor=actor,
+    )
 
     try:
         from accounting.services import post_payment_journal_entry
@@ -1147,28 +1184,12 @@ def record_payment_with_allocations(
     )
 
     # Check for automated service restoration if service is suspended
-    try:
-        from customers.suspension_services import (
-            evaluate_restoration_eligibility,
-            execute_service_restoration,
-            get_or_create_suspension_policy,
-        )
-        policy = get_or_create_suspension_policy(organization)
-        if policy.auto_restoration_enabled and service_account.status in [
-            ServiceAccount.Status.SUSPENDED_NON_PAYMENT,
-            ServiceAccount.Status.RESTORE_PENDING,
-        ]:
-            is_eligible, _, _ = evaluate_restoration_eligibility(service_account)
-            if is_eligible:
-                execute_service_restoration(
-                    service_account=service_account,
-                    trigger_type="PAYMENT_TRIGGERED",
-                    reason=f"Automatic restoration upon verified payment {payment.payment_number}",
-                    actor=actor,
-                    linked_payment=payment,
-                )
-    except Exception as exc:
-        logger.exception("Error checking auto-restoration for %s", service_account.service_number)
+    auto_restore_after_payment(
+        organization=organization,
+        service_account=service_account,
+        payment=payment,
+        actor=actor,
+    )
 
     # Dispatch payment confirmation notification (skipped for migrated opening balances)
     if notify:
