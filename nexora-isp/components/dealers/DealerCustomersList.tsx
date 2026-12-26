@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   Ban,
   BookOpen,
   Download,
@@ -33,6 +36,7 @@ import {
   type DealerCustomerRow,
   type DealerPaymentMethod,
   type DealerReceipt,
+  type DealerCustomerOrdering,
   type DealerSmsTemplate,
 } from "@/services/dealer-portal.service";
 
@@ -187,6 +191,17 @@ export default function DealerCustomersList({
   // Export
   const [exporting, setExporting] = useState<"" | "xlsx" | "pdf">("");
 
+  // Sort by Fee or Balance: first click highest first, second lowest first, third off.
+  const [ordering, setOrdering] = useState<DealerCustomerOrdering>("");
+  function toggleSort(field: "fee" | "balance") {
+    setOrdering((current) => (current === `-${field}` ? field : current === field ? "" : `-${field}`));
+  }
+  function sortIcon(field: "fee" | "balance") {
+    if (ordering === `-${field}`) return <ArrowDown className="h-3.5 w-3.5 text-blue-400" />;
+    if (ordering === field) return <ArrowUp className="h-3.5 w-3.5 text-blue-400" />;
+    return <ArrowUpDown className="h-3.5 w-3.5 opacity-50" />;
+  }
+
   const loadRows = useCallback(async (query: string, filter: typeof show, page = 1) => {
     if (!showCustomers) {
       setLoading(false);
@@ -197,6 +212,7 @@ export default function DealerCustomersList({
       const data = await dealerPortalService.getCustomers({
         search: query,
         show: filter,
+        ordering,
         page,
         page_size: pageSize,
       });
@@ -209,7 +225,7 @@ export default function DealerCustomersList({
     } finally {
       setLoading(false);
     }
-  }, [showCustomers, pageSize]);
+  }, [showCustomers, pageSize, ordering]);
 
   useEffect(() => {
     const timer = setTimeout(() => void loadRows(search.trim(), show, 1), 300);
@@ -569,6 +585,18 @@ export default function DealerCustomersList({
               {filter.label}
             </button>
           ))}
+          <select
+            value={ordering}
+            onChange={(e) => setOrdering(e.target.value as DealerCustomerOrdering)}
+            aria-label="Sort customers"
+            className="h-11 rounded-lg border border-[#263142] bg-[#0D1117] px-2 text-sm text-slate-300 focus:border-blue-500 focus:outline-none md:hidden"
+          >
+            <option value="">Sort: Name</option>
+            <option value="-fee">Fee: high → low</option>
+            <option value="fee">Fee: low → high</option>
+            <option value="-balance">Balance: high → low</option>
+            <option value="balance">Balance: low → high</option>
+          </select>
           {showExport && canExport && (
             <>
               <button
@@ -666,8 +694,27 @@ export default function DealerCustomersList({
                   <th className="px-3 py-3">User ID</th>
                   <th className="px-3 py-3">Phone</th>
                   <th className="px-3 py-3">Package</th>
+                  <th className="px-3 py-3 text-right">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("fee")}
+                      className="ml-auto inline-flex items-center gap-1 uppercase tracking-wider hover:text-white"
+                      title="Sort by monthly fee"
+                    >
+                      Fee {sortIcon("fee")}
+                    </button>
+                  </th>
                   <th className="px-3 py-3">Status</th>
-                  <th className="px-3 py-3 text-right">Balance</th>
+                  <th className="px-3 py-3 text-right">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("balance")}
+                      className="ml-auto inline-flex items-center gap-1 uppercase tracking-wider hover:text-white"
+                      title="Sort by balance"
+                    >
+                      Balance {sortIcon("balance")}
+                    </button>
+                  </th>
                   <th className="px-3 py-3 text-right">Actions</th>
                 </tr>
               </thead>
@@ -717,9 +764,12 @@ export default function DealerCustomersList({
                       <td className="px-3 py-3 text-slate-300">
                         <div>{row.package_name}</div>
                         <div className="text-[11px] text-slate-500">
-                          {row.billing_mode === "PREPAID" ? "Prepaid" : "Monthly"} · {pkr(row.monthly_price)}
-                          {row.custom_fee ? " (own fee)" : ""}
+                          {row.billing_mode === "PREPAID" ? "Prepaid" : "Monthly"}
                         </div>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-3 text-right text-slate-200">
+                        {pkr(row.monthly_price)}
+                        {row.custom_fee && <div className="text-[11px] text-slate-500">own fee</div>}
                       </td>
                       <td className="whitespace-nowrap px-3 py-3">
                         <div className={`font-semibold ${st.cls}`}>{st.text}</div>
@@ -727,7 +777,7 @@ export default function DealerCustomersList({
                       </td>
                       <td className="whitespace-nowrap px-3 py-3 text-right">
                         <span className={`font-bold ${due > 0 ? "text-amber-400" : "text-emerald-400"}`}>
-                          {due > 0 ? `${pkr(due)} due` : "Paid up"}
+                          {due > 0 ? `${pkr(due)} due` : "0"}
                         </span>
                       </td>
                       <td className="px-3 py-3 text-right">
@@ -868,7 +918,7 @@ export default function DealerCustomersList({
                           <a href={`tel:${row.phone}`} className="text-blue-400">{row.phone}</a> · {row.customer_number}
                         </p>
                         <p className="mt-1 text-xs text-slate-400">
-                          {row.package_name} · {row.billing_mode === "PREPAID" ? "Prepaid" : "Monthly"}
+                          {row.package_name} · {row.billing_mode === "PREPAID" ? "Prepaid" : "Monthly"} · Fee {pkr(row.monthly_price)}
                           {row.area ? ` · ${row.area}` : ""}
                           {row.nearest_location ? ` (${row.nearest_location})` : ""}
                           {row.assigned_employee_name ? ` · Assigned: ${row.assigned_employee_name}` : ""}
@@ -879,7 +929,7 @@ export default function DealerCustomersList({
                       <p className={`text-xs font-semibold ${st.cls}`}>{st.text}</p>
                       {exp && <p className={`text-xs ${exp.cls}`}>{exp.text}</p>}
                       <p className={`mt-1 text-sm font-bold ${due > 0 ? "text-amber-400" : "text-emerald-400"}`}>
-                        {due > 0 ? `${pkr(due)} due` : "Paid up"}
+                        {due > 0 ? `${pkr(due)} due` : "0"}
                       </p>
                     </div>
                   </div>

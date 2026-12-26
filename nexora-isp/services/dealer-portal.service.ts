@@ -451,8 +451,13 @@ export interface DealerCollectorTotal {
   count: number;
 }
 
+// Sort the dealer customer list by monthly fee or balance ("-" = highest first).
+export type DealerCustomerOrdering = "" | "fee" | "-fee" | "balance" | "-balance";
+
 export interface DealerCollections {
   month: string;
+  period?: "month" | "year";
+  year?: number;
   total_collected: string;
   collected_by_me: string;
   can_view_all_collections?: boolean;
@@ -780,6 +785,7 @@ export const dealerPortalService = {
     params: {
       search?: string;
       show?: "" | "due" | "expiring";
+      ordering?: DealerCustomerOrdering;
       page?: number;
       page_size?: number;
     } = {},
@@ -787,6 +793,7 @@ export const dealerPortalService = {
     const query = new URLSearchParams();
     if (params.search) query.set("search", params.search);
     if (params.show) query.set("show", params.show);
+    if (params.ordering) query.set("ordering", params.ordering);
     if (params.page) query.set("page", String(params.page));
     if (params.page_size) query.set("page_size", String(params.page_size));
     const suffix = query.toString() ? `?${query.toString()}` : "";
@@ -929,8 +936,14 @@ export const dealerPortalService = {
     );
   },
 
-  getCollections(month?: string) {
-    return apiRequest<DealerCollections>(`/dealer-portal/collections/${month ? `?month=${month}` : ""}`);
+  // Either a month (YYYY-MM) or a whole year; collector lists one person's payments.
+  getCollections(params: { month?: string; year?: string; collector?: string } = {}) {
+    const query = new URLSearchParams();
+    if (params.year) query.set("year", params.year);
+    else if (params.month) query.set("month", params.month);
+    if (params.collector) query.set("collector", params.collector);
+    const qs = query.toString();
+    return apiRequest<DealerCollections>(`/dealer-portal/collections/${qs ? `?${qs}` : ""}`);
   },
 
   // The dealer's own employees (dealer or employee with can_manage_employees).

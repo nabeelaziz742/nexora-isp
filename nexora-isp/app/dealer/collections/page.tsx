@@ -26,6 +26,9 @@ function currentMonth() {
 export default function DealerCollectionsPage() {
   const me = useDealerMe();
   const [month, setMonth] = useState(currentMonth);
+  // "month" shows one month; "year" shows the whole year Jan–Dec.
+  const [period, setPeriod] = useState<"month" | "year">("month");
+  const [year, setYear] = useState(() => String(new Date().getFullYear()));
   const [data, setData] = useState<DealerCollections | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -33,24 +36,35 @@ export default function DealerCollectionsPage() {
   const [reverseReason, setReverseReason] = useState("");
   const [reverseRef, setReverseRef] = useState("");
   const [reversing, setReversing] = useState(false);
-  // Collector filter from the summary bar ("" = everyone).
+  // Collector filter ("" = everyone). Holds the collector's user id, or the name for office payments.
   const [collector, setCollector] = useState("");
 
-  const load = useCallback(async (value: string) => {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
-      setData(await dealerPortalService.getCollections(value));
+      // Only a real user id goes to the server; office payments are filtered on screen.
+      const byUser = /^[0-9a-f-]{36}$/i.test(collector) ? collector : "";
+      setData(
+        await dealerPortalService.getCollections(
+          period === "year" ? { year, collector: byUser } : { month, collector: byUser },
+        ),
+      );
       setError("");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Unable to load collections.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [period, month, year, collector]);
 
   useEffect(() => {
-    void load(month);
-  }, [month, load]);
+    void load();
+  }, [load]);
+
+  const thisYear = new Date().getFullYear();
+  const yearOptions = Array.from({ length: 6 }, (_, i) => String(thisYear - i));
+  const periodLabel = period === "year" ? `in ${year}` : "this month";
+  const selectedPerson = data?.by_person.find((p) => (p.user_id || p.name) === collector);
 
   const showAllCollections = isFullDealerAccess(me) || me.rights.can_view_all_collections || data?.can_view_all_collections;
 
@@ -67,7 +81,7 @@ export default function DealerCollectionsPage() {
       setReverseRow(null);
       setReverseReason("");
       setReverseRef("");
-      void load(month);
+      void load();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Unable to reverse payment.");
     } finally {
@@ -84,17 +98,60 @@ export default function DealerCollectionsPage() {
             {isFullDealerAccess(me)
               ? "Payments from your customers, who collected them, and your commission."
               : showAllCollections
-                ? "All dealer customer payments collected this month."
+                ? `All dealer customer payments collected ${periodLabel}.`
                 : "Payments you collected."}
           </p>
         </div>
-        <input
-          type="month"
-          value={month}
-          max={currentMonth()}
-          onChange={(e) => e.target.value && setMonth(e.target.value)}
-          className="h-10 rounded-lg border border-[#263142] bg-[#0D1117] px-3 text-sm text-slate-200 focus:border-blue-500 focus:outline-none"
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-lg border border-[#263142] p-0.5">
+            {(["month", "year"] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setPeriod(value)}
+                className={`h-9 rounded-md px-3 text-xs font-semibold ${period === value ? "bg-blue-600 text-white" : "text-slate-300 hover:bg-[#121821]"}`}
+              >
+                {value === "month" ? "Month" : "Whole year"}
+              </button>
+            ))}
+          </div>
+          {period === "month" ? (
+            <input
+              type="month"
+              value={month}
+              max={currentMonth()}
+              onChange={(e) => e.target.value && setMonth(e.target.value)}
+              aria-label="Month"
+              className="h-10 rounded-lg border border-[#263142] bg-[#0D1117] px-3 text-sm text-slate-200 focus:border-blue-500 focus:outline-none"
+            />
+          ) : (
+            <select
+              value={year}
+              onChange={(e) => setYear(e.target.value)}
+              aria-label="Year"
+              className="h-10 rounded-lg border border-[#263142] bg-[#0D1117] px-3 text-sm text-slate-200 focus:border-blue-500 focus:outline-none"
+            >
+              {yearOptions.map((y) => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </select>
+          )}
+          {data && showAllCollections && data.by_person.length > 0 && (
+            <select
+              value={collector}
+              onChange={(e) => setCollector(e.target.value)}
+              aria-label="Collected by"
+              className="h-10 max-w-[16rem] rounded-lg border border-[#263142] bg-[#0D1117] px-3 text-sm text-slate-200 focus:border-blue-500 focus:outline-none"
+            >
+              <option value="">All collectors — {pkr(data.total_collected)}</option>
+              {data.by_person.map((person) => (
+                <option key={person.user_id || person.name} value={person.user_id || person.name}>
+                  {person.name} — {pkr(person.total)}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
       </div>
 
       {error && <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">{error}</div>}
@@ -114,39 +171,16 @@ export default function DealerCollectionsPage() {
         </div>
       )}
 
-      {data && showAllCollections && data.by_person.length > 0 && (
-        <div className="mb-4 rounded-xl border border-[#1C2431] bg-[#0D1117] p-3">
-          <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-            Collected by · tap a name to see only their payments
+      {selectedPerson && (
+        <div className="mb-4 rounded-xl border border-blue-500/40 bg-blue-500/10 p-3">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            Collected by {selectedPerson.name} {periodLabel}
           </p>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setCollector("")}
-              className={`rounded-lg border px-3 py-1.5 text-left text-xs ${collector === "" ? "border-blue-500 bg-blue-500/15 text-white" : "border-[#263142] text-slate-300 hover:border-slate-500"}`}
-            >
-              <span className="block font-semibold">Everyone</span>
-              <span className="text-slate-400">{pkr(data.total_collected)}</span>
-            </button>
-            {data.by_person.map((person) => {
-              const key = person.user_id || person.name;
-              const active = collector === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setCollector(active ? "" : key)}
-                  className={`rounded-lg border px-3 py-1.5 text-left text-xs ${active ? "border-blue-500 bg-blue-500/15 text-white" : "border-[#263142] text-slate-300 hover:border-slate-500"}`}
-                >
-                  <span className="block font-semibold">{person.name}</span>
-                  <span className="text-slate-400">
-                    {pkr(person.total)} · {person.count} slip{person.count === 1 ? "" : "s"}
-                    {person.cash !== person.total && ` · cash ${pkr(person.cash)}`}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          <p className="mt-1 text-lg font-bold text-white">{pkr(selectedPerson.total)}</p>
+          <p className="text-xs text-slate-400">
+            {selectedPerson.count} slip{selectedPerson.count === 1 ? "" : "s"}
+            {selectedPerson.cash !== selectedPerson.total && ` · cash ${pkr(selectedPerson.cash)}`}
+          </p>
         </div>
       )}
 
@@ -154,7 +188,7 @@ export default function DealerCollectionsPage() {
         <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-blue-500" /></div>
       ) : !data || data.results.length === 0 ? (
         <div className="rounded-xl border border-[#1C2431] bg-[#0D1117] p-8 text-center text-sm text-slate-500">
-          No payments in this month.
+          No payments {period === "year" ? `in ${year}` : "in this month"}.
         </div>
       ) : (
         <ul className="divide-y divide-[#1C2431] rounded-xl border border-[#1C2431] bg-[#0D1117]">
@@ -172,7 +206,7 @@ export default function DealerCollectionsPage() {
                   )}
                 </div>
                 <p className="text-xs text-slate-500">
-                  {row.paid_at ? new Date(row.paid_at).toLocaleDateString("en-GB", { day: "2-digit", month: "short" }) : "—"}
+                  {row.paid_at ? new Date(row.paid_at).toLocaleDateString("en-GB", period === "year" ? { day: "2-digit", month: "short", year: "numeric" } : { day: "2-digit", month: "short" }) : "—"}
                   {" · "}{METHOD_LABEL[row.payment_method] ?? row.payment_method}
                   {" · "}{row.payment_number}
                   {row.collected_by_me ? " · by you" : ` · by ${row.collected_by}`}
