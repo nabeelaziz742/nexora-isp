@@ -7,6 +7,7 @@ signed-in dealer.
 """
 import uuid
 from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -889,6 +890,16 @@ class DealerPaymentReverseView(DealerPortalView):
 CENT = Decimal("0.01")
 
 
+def _org_day_start(organization, day: date) -> datetime:
+    """Midnight of `day` in the ISP's own time zone, so a payment taken at 1am
+    in Pakistan counts on that day and not on the previous UTC day."""
+    try:
+        tz = ZoneInfo(getattr(organization, "timezone", "") or "UTC")
+    except (ZoneInfoNotFoundError, ValueError):
+        tz = ZoneInfo("UTC")
+    return datetime.combine(day, datetime.min.time(), tzinfo=tz)
+
+
 class DealerCollectionsView(DealerPortalView):
     required_rights = ("can_view_collections", "can_view_all_collections")
 
@@ -930,8 +941,8 @@ class DealerCollectionsView(DealerPortalView):
             Payment.objects.for_organization(request.organization)
             .filter(
                 service_account__customer__dealer=request.dealer,
-                paid_at__date__gte=start,
-                paid_at__date__lt=end,
+                paid_at__gte=_org_day_start(request.organization, start),
+                paid_at__lt=_org_day_start(request.organization, end),
             )
             .select_related("service_account__customer", "received_by", "collected_by")
             .order_by("-paid_at")
