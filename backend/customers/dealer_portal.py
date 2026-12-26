@@ -6,7 +6,7 @@ and /api/v1/auth/, and every query here is filtered to customer.dealer = the
 signed-in dealer.
 """
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -894,7 +894,22 @@ class DealerCollectionsView(DealerPortalView):
 
     def get(self, request):
         year_param = request.query_params.get("year", "").strip()
-        if year_param:
+        date_from = request.query_params.get("date_from", "").strip()
+        date_to = request.query_params.get("date_to", "").strip()
+        if date_from or date_to:
+            # Date-wise: one day (from = to) or a from-to range, both days included.
+            try:
+                start = date.fromisoformat(date_from or date_to)
+                last = date.fromisoformat(date_to or date_from)
+            except ValueError as exc:
+                raise ValidationError({"date_from": "Use YYYY-MM-DD."}) from exc
+            if last < start:
+                raise ValidationError({"date_to": "End date cannot be before start date."})
+            if (last - start).days > 366:
+                raise ValidationError({"date_to": "Pick a range of one year or less."})
+            end = last + timedelta(days=1)
+            period = "range"
+        elif year_param:
             try:
                 year = int(year_param)
                 if not 2000 <= year <= 2100:
@@ -1008,6 +1023,8 @@ class DealerCollectionsView(DealerPortalView):
             "month": start.strftime("%Y-%m"),
             "period": period,
             "year": start.year,
+            "date_from": start.isoformat(),
+            "date_to": (end - timedelta(days=1)).isoformat(),
             "total_collected": str(total.quantize(CENT)),
             "collected_by_me": str(mine.quantize(CENT)),
             "can_view_all_collections": can_see_all_collections,

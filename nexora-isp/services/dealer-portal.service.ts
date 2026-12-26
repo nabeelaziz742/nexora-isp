@@ -456,8 +456,10 @@ export type DealerCustomerOrdering = "" | "fee" | "-fee" | "balance" | "-balance
 
 export interface DealerCollections {
   month: string;
-  period?: "month" | "year";
+  period?: "range" | "month" | "year";
   year?: number;
+  date_from?: string;
+  date_to?: string;
   total_collected: string;
   collected_by_me: string;
   can_view_all_collections?: boolean;
@@ -936,10 +938,16 @@ export const dealerPortalService = {
     );
   },
 
-  // Either a month (YYYY-MM) or a whole year; collector lists one person's payments.
-  getCollections(params: { month?: string; year?: string; collector?: string } = {}) {
+  // A date range (one day when from = to), a month (YYYY-MM) or a whole year;
+  // collector lists one person's payments.
+  getCollections(
+    params: { date_from?: string; date_to?: string; month?: string; year?: string; collector?: string } = {},
+  ) {
     const query = new URLSearchParams();
-    if (params.year) query.set("year", params.year);
+    if (params.date_from || params.date_to) {
+      if (params.date_from) query.set("date_from", params.date_from);
+      if (params.date_to) query.set("date_to", params.date_to);
+    } else if (params.year) query.set("year", params.year);
     else if (params.month) query.set("month", params.month);
     if (params.collector) query.set("collector", params.collector);
     const qs = query.toString();
