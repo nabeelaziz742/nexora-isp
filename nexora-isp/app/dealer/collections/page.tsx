@@ -18,6 +18,17 @@ const METHOD_LABEL: Record<string, string> = {
   OTHER: "Other",
 };
 
+// Local dates as YYYY-MM-DD (not UTC, so late-night payments land on the right day).
+function today() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+function fmtDate(value: string) {
+  const [y, m, d] = value.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+}
+
 function currentMonth() {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
@@ -26,9 +37,11 @@ function currentMonth() {
 export default function DealerCollectionsPage() {
   const me = useDealerMe();
   const [month, setMonth] = useState(currentMonth);
-  // "month" shows one month; "year" shows the whole year Jan–Dec.
-  const [period, setPeriod] = useState<"month" | "year">("month");
+  // "date" shows one day or a from–to range, "month" one month, "year" Jan–Dec.
+  const [period, setPeriod] = useState<"date" | "month" | "year">("month");
   const [year, setYear] = useState(() => String(new Date().getFullYear()));
+  const [dateFrom, setDateFrom] = useState(today);
+  const [dateTo, setDateTo] = useState(today);
   const [data, setData] = useState<DealerCollections | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -46,7 +59,11 @@ export default function DealerCollectionsPage() {
       const byUser = /^[0-9a-f-]{36}$/i.test(collector) ? collector : "";
       setData(
         await dealerPortalService.getCollections(
-          period === "year" ? { year, collector: byUser } : { month, collector: byUser },
+          period === "date"
+            ? { date_from: dateFrom, date_to: dateTo, collector: byUser }
+            : period === "year"
+              ? { year, collector: byUser }
+              : { month, collector: byUser },
         ),
       );
       setError("");
@@ -55,7 +72,7 @@ export default function DealerCollectionsPage() {
     } finally {
       setLoading(false);
     }
-  }, [period, month, year, collector]);
+  }, [period, month, year, dateFrom, dateTo, collector]);
 
   useEffect(() => {
     void load();
@@ -63,7 +80,14 @@ export default function DealerCollectionsPage() {
 
   const thisYear = new Date().getFullYear();
   const yearOptions = Array.from({ length: 6 }, (_, i) => String(thisYear - i));
-  const periodLabel = period === "year" ? `in ${year}` : "this month";
+  const periodLabel =
+    period === "year"
+      ? `in ${year}`
+      : period === "date"
+        ? dateFrom === dateTo
+          ? `on ${fmtDate(dateFrom)}`
+          : `from ${fmtDate(dateFrom)} to ${fmtDate(dateTo)}`
+        : "this month";
   const selectedPerson = data?.by_person.find((p) => (p.user_id || p.name) === collector);
 
   const showAllCollections = isFullDealerAccess(me) || me.rights.can_view_all_collections || data?.can_view_all_collections;
@@ -104,18 +128,44 @@ export default function DealerCollectionsPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex rounded-lg border border-[#263142] p-0.5">
-            {(["month", "year"] as const).map((value) => (
+            {(["date", "month", "year"] as const).map((value) => (
               <button
                 key={value}
                 type="button"
                 onClick={() => setPeriod(value)}
                 className={`h-9 rounded-md px-3 text-xs font-semibold ${period === value ? "bg-blue-600 text-white" : "text-slate-300 hover:bg-[#121821]"}`}
               >
-                {value === "month" ? "Month" : "Whole year"}
+                {value === "date" ? "Date" : value === "month" ? "Month" : "Whole year"}
               </button>
             ))}
           </div>
-          {period === "month" ? (
+          {period === "date" ? (
+            <div className="flex items-center gap-1.5">
+              <input
+                type="date"
+                value={dateFrom}
+                max={today()}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  if (!value) return;
+                  setDateFrom(value);
+                  if (value > dateTo) setDateTo(value);
+                }}
+                aria-label="From date"
+                className="h-10 rounded-lg border border-[#263142] bg-[#0D1117] px-3 text-sm text-slate-200 focus:border-blue-500 focus:outline-none"
+              />
+              <span className="text-xs text-slate-500">to</span>
+              <input
+                type="date"
+                value={dateTo}
+                min={dateFrom}
+                max={today()}
+                onChange={(e) => e.target.value && setDateTo(e.target.value)}
+                aria-label="To date"
+                className="h-10 rounded-lg border border-[#263142] bg-[#0D1117] px-3 text-sm text-slate-200 focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+          ) : period === "month" ? (
             <input
               type="month"
               value={month}
@@ -188,7 +238,7 @@ export default function DealerCollectionsPage() {
         <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-blue-500" /></div>
       ) : !data || data.results.length === 0 ? (
         <div className="rounded-xl border border-[#1C2431] bg-[#0D1117] p-8 text-center text-sm text-slate-500">
-          No payments {period === "year" ? `in ${year}` : "in this month"}.
+          No payments {periodLabel}.
         </div>
       ) : (
         <ul className="divide-y divide-[#1C2431] rounded-xl border border-[#1C2431] bg-[#0D1117]">
@@ -206,7 +256,7 @@ export default function DealerCollectionsPage() {
                   )}
                 </div>
                 <p className="text-xs text-slate-500">
-                  {row.paid_at ? new Date(row.paid_at).toLocaleDateString("en-GB", period === "year" ? { day: "2-digit", month: "short", year: "numeric" } : { day: "2-digit", month: "short" }) : "—"}
+                  {row.paid_at ? new Date(row.paid_at).toLocaleDateString("en-GB", period === "month" ? { day: "2-digit", month: "short" } : { day: "2-digit", month: "short", year: "numeric" }) : "—"}
                   {" · "}{METHOD_LABEL[row.payment_method] ?? row.payment_method}
                   {" · "}{row.payment_number}
                   {row.collected_by_me ? " · by you" : ` · by ${row.collected_by}`}
