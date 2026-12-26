@@ -5,6 +5,7 @@ a DEALER membership token is refused everywhere except /api/v1/dealer-portal/
 and /api/v1/auth/, and every query here is filtered to customer.dealer = the
 signed-in dealer.
 """
+import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -554,16 +555,22 @@ class DealerCustomerListView(DealerPortalView):
 
         offset = (page - 1) * page_size
         show = request.query_params.get("show", "").strip().lower()
-        if show in {"due", "expiring"}:
+        # Sort by monthly fee or by balance, e.g. ordering=-balance for highest due first.
+        ordering = request.query_params.get("ordering", "").strip().lower()
+        sort_key = {"fee": "monthly_price", "balance": "outstanding"}.get(ordering.lstrip("-"))
+        if show in {"due", "expiring"} or sort_key:
             rows = [_service_row(svc, today) for svc in services]
             if show == "due":
                 rows = [row for row in rows if Decimal(row["outstanding"]) > 0]
-            else:
+            elif show == "expiring":
                 rows = [
                     row
                     for row in rows
                     if row["days_to_expiry"] is not None and row["days_to_expiry"] <= 3
                 ]
+            if sort_key:
+                # Stable sort: equal amounts keep the name order.
+                rows.sort(key=lambda row: Decimal(row[sort_key] or "0"), reverse=ordering.startswith("-"))
             total_count = len(rows)
             paged_rows = rows[offset : offset + page_size]
         else:
@@ -879,11 +886,25 @@ class DealerPaymentReverseView(DealerPortalView):
         )
 
 
+CENT = Decimal("0.01")
+
+
 class DealerCollectionsView(DealerPortalView):
     required_rights = ("can_view_collections", "can_view_all_collections")
 
     def get(self, request):
-        start, end = _month_bounds(request.query_params.get("month"))
+        year_param = request.query_params.get("year", "").strip()
+        if year_param:
+            try:
+                year = int(year_param)
+                if not 2000 <= year <= 2100:
+                    raise ValueError
+            except ValueError as exc:
+                raise ValidationError({"year": "Use a 4-digit year, e.g. 2026."}) from exc
+            start, end, period = date(year, 1, 1), date(year + 1, 1, 1), "year"
+        else:
+            start, end = _month_bounds(request.query_params.get("month"))
+            period = "month"
         employee = None if is_owner_or_admin_impersonation(request) else request.dealer_employee
         can_see_all_collections = employee is None or employee.can_view_all_collections
         can_reverse_right = employee is None or employee.can_reverse_payments
@@ -903,8 +924,43 @@ class DealerCollectionsView(DealerPortalView):
         if not can_see_all_collections:
             payments = payments.filter(collected_by=request.user)
 
+        # Totals and the per-person split cover every payment in the period,
+        # not only the rows listed below.
+        total = Decimal("0.00")
+        mine = Decimal("0.00")
+        by_person: dict[str, dict] = {}
+        valid_payments = payments.filter(is_reversed=False).values(
+            "amount", "payment_method", "collected_by_id", "received_by_id"
+        )
+        collector_ids = set()
+        for item in valid_payments:
+            amount = item["amount"]
+            total += amount
+            who = item["collected_by_id"] or item["received_by_id"]
+            if item["collected_by_id"] == request.user.id:
+                mine += amount
+            key = str(who or "")
+            collector_ids.add(who)
+            entry = by_person.setdefault(key, {"user_id": key, "total": Decimal("0.00"), "cash": Decimal("0.00"), "count": 0})
+            entry["total"] += amount
+            entry["count"] += 1
+            if item["payment_method"] == Payment.Method.CASH:
+                entry["cash"] += amount
+
+        # Optional: list only one collector's payments (totals above stay for everyone).
+        collector = request.query_params.get("collector", "").strip()
+        listed = payments
+        if collector and can_see_all_collections:
+            try:
+                collector_id = uuid.UUID(collector)
+            except ValueError as exc:
+                raise ValidationError({"collector": "Unknown collector."}) from exc
+            listed = payments.filter(
+                Q(collected_by_id=collector_id) | Q(collected_by__isnull=True, received_by_id=collector_id)
+            )
+
         rows = []
-        for p in payments[:500]:
+        for p in listed[:1000]:
             customer = p.service_account.customer
             paid_date = timezone.localtime(p.paid_at).date() if p.paid_at else today
             customer_in_scope = can_see_all_customers or (
@@ -935,38 +991,31 @@ class DealerCollectionsView(DealerPortalView):
                 "is_cash": p.payment_method == Payment.Method.CASH,
             })
 
-        valid = [row for row in rows if not row["is_reversed"]]
-        total = sum((Decimal(row["amount"]) for row in valid), Decimal("0.00"))
-        mine = sum((Decimal(row["amount"]) for row in valid if row["collected_by_me"]), Decimal("0.00"))
-
         by_person_list = []
         if can_see_all_collections:
-            by_person: dict[str, dict] = {}
-            for row in valid:
-                key = row["collector_user_id"] or row["collected_by"]
-                entry = by_person.setdefault(
-                    key,
-                    {"name": row["collected_by"], "user_id": row["collector_user_id"], "total": Decimal("0.00"), "cash": Decimal("0.00"), "count": 0},
-                )
-                amount = Decimal(row["amount"])
-                entry["total"] += amount
-                entry["count"] += 1
-                if row["is_cash"]:
-                    entry["cash"] += amount
+            users = {str(u.id): u for u in get_user_model().objects.filter(id__in=[i for i in collector_ids if i])}
             by_person_list = [
-                {**entry, "total": str(entry["total"]), "cash": str(entry["cash"])}
+                {
+                    **entry,
+                    "name": _person_name(users.get(entry["user_id"])),
+                    "total": str(entry["total"].quantize(CENT)),
+                    "cash": str(entry["cash"].quantize(CENT)),
+                }
                 for entry in sorted(by_person.values(), key=lambda item: -item["total"])
             ]
 
         payload = {
             "month": start.strftime("%Y-%m"),
-            "total_collected": str(total),
-            "collected_by_me": str(mine),
+            "period": period,
+            "year": start.year,
+            "total_collected": str(total.quantize(CENT)),
+            "collected_by_me": str(mine.quantize(CENT)),
             "can_view_all_collections": can_see_all_collections,
             "by_person": by_person_list,
             "results": rows,
         }
-        if employee is None:
+        # Commission is a monthly figure (flat / slab), so it is shown for a month only.
+        if employee is None and period == "month":
             active = _dealer_services(request).filter(status=ServiceAccount.Status.ACTIVE).count()
             payload["commission"] = str(_commission(request.dealer, total, active))
         return Response(payload)
